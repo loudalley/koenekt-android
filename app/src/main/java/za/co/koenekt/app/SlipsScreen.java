@@ -110,6 +110,10 @@ final class SlipsScreen {
     private void changed() { version++; if (s.showingSection("slips")) a.redraw(this::render); }
 
     void render() {
+        String chosen = s.scopeStore();   // a store chosen in Now, History or Reports: Slips goes to it
+        if (!chosen.isEmpty() && !chosen.equals(store)) {
+            store = chosen; till = 0; tills = new JSONArray(); open = null; slip = null; run++; slipRun++; rows.clear(); state = ""; version++;
+        }
         if (open != null) { renderSlip(); return; }
         if (built != null && builtVersion == version && built.isAttachedToWindow()) return;
         a.setBar("Stores", false, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", () -> ask(0)));
@@ -230,7 +234,7 @@ final class SlipsScreen {
     private void pickStore() {
         List<String> ids = new ArrayList<>(), names = new ArrayList<>();
         for (JSONObject st : s.stores) { ids.add(st.optString("store")); names.add(st.optString("name")); }
-        Ui.choose(a, "Store", names.toArray(new String[0]), ids.indexOf(store), w -> { store = ids.get(w); till = 0; tills = new JSONArray(); ask(0); });
+        Ui.choose(a, "Store", names.toArray(new String[0]), ids.indexOf(store), w -> { store = ids.get(w); s.chooseStore(store); till = 0; tills = new JSONArray(); ask(0); });
     }
     private void pickDay() {
         Ui.choose(a, "Day", new String[]{"Today", "Yesterday", "Another day…"}, day == null ? 0 : day.equals(PastData.today().minusDays(1)) ? 1 : 2, w -> {

@@ -44,6 +44,7 @@ final class AddEmployeeFlow implements MainActivity.Flow {
     private MainActivity.Company place() { return companies.get(company); }
 
     @Override public void show() {
+        if (a.gone(this)) return;   // closed while an answer was on its way
         if (companies == null) {
             frame("Add employee", null); a.mount(Ui.loading(a));
             a.loadCompanies(list -> {

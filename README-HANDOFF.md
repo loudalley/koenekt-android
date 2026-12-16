@@ -1,6 +1,52 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
-Last updated: **25 November 2026 (night), Claude (Windows PC) — RELEASED 1.11.0 (20) at William's word ("now release the
+Last updated: **16 December 2026, Claude (Windows PC) — 1.11.1 (21) fixes BUILT on branch `fix/1.11.1` (worktree
+`C:/Projects/koenekt-android-layout`, off `a56c45a`), committed locally, NOT pushed, NOT merged, NOT released: William has
+not said to release.** From William's screen recording of 1.11.0 with spoken notes ("we have bugs brother", 16 Dec 18:05).
+- **Team stuck / "the app is stuck":** an answer that came in after Team was closed drew Team over the tab showing. Every
+  over-the-tabs screen (Team, Join, Add employee, Edit details, Password) now starts `show()` with `if (a.gone(this)) return;`.
+  Also: slips and reports wait up to 20 s a try for a shop PC (slips retry 40 times) on the same 4 threads as Team and the
+  store list; they now have their own pool (`askWorker`, paths `/api/stores/<id>/…` other than `/live`).
+- **"PC offline since 18:14" at 18:01:** the relay's `last_seen` was the day before and only HH:mm was shown.
+  `StoreMath.since` names the day when it is not today ("Tue 15 Dec 18:14"); StoreChecks +3 (61).
+- **Locks on every switch away:** William: "it should stay logged in… Only once I close the app should log me out". On
+  background the sessions in use are held in memory (`kept`, never written), the screen shows the mark only, and coming back
+  while the process lives puts them back with no fingerprint (`comeBack`). A closed app still needs the fingerprint/PIN
+  (vault as before). TRADE-OFF William chose: someone holding the unlocked phone with Koenekt in recents gets in without the
+  app's own fingerprint. About text says so. No time limit was added (one line in `requestUnlock` if wanted).
+- **Figures dipping after each reopen:** the unlock threw the live answers away; `comeBack` keeps `storesScreen`. After a
+  real unlock Today says "Sales so far · Asking N of M shop PCs… K live so far" until the round is in, not a small total.
+- **Session-expired banner had no action:** Today's notice gets "Sign in again" (People/management, keeps the store login:
+  `signInAgain`, one shared `signIn` routine with the sign-in screen) or "Sign in to My stores". More has "Sign in to People"
+  when People is not signed in.
+- **Chosen store did not carry over:** the Now chip's choice (`dash.scope`, saved as before) is the one choice: Slips and
+  Reports go to that store and set it when a store is picked there; History has the same chip first and narrows its tiles
+  (a tile's own "For" applies only on All stores). Reports' store chip is first.
+- **More:** "Refresh access" is "Reload companies"; "My stores: <login>" is "Sign out of My stores only" and shows only when
+  People or management is also signed in; new "Stores to show"; "Delete my store login" moved to About & privacy → Delete
+  account (chooser: this store login in the app, or the web page). `docs/delete-account.html`, `docs/privacy.html`,
+  `PLAY-STORE-DRAFT.md`, `README.md` and the About text name the new path; the docs pages go live only when published.
+- Checks: `assembleDebug lintDebug` (lint: no issues), PolicyChecks 127, StoreChecks 61, ExportChecks 25 + node export checks.
+  **Emulator** (`koenekt-test`, PIN set for the run then cleared; debug `-PdevLink=http://10.0.2.2:18711
+  -PdevOrigin=http://10.0.2.2:18999`, the REAL relay code with 8 made-up shops on 4 made-up PCs, rig in the session
+  scratchpad): sign in; Today with "offline since Tue 15 Dec 18:14"; Home and back, another app and back after 20 s (no PIN,
+  figures kept); More; Team with an 8 s slow list, left, Stores stayed on screen 22 s later; a store chosen on Now followed
+  in Slips, History, Reports, and one picked in Slips followed on Now; Team opened at once while a slip search and a report
+  waited on a PC that never answers; offline store's slips card; Sign in again dialog (refused login shows the reason, the
+  page behind carries on); Delete account chooser.
+  **NOT run:** a People or master login (no local People console: the Sign in again success path, the expired-session banner
+  button, Staff tab are compiled, not seen); the release build; a real phone; a file picker or share sheet during the new
+  come-back path (code path kept from the unlock, not exercised).
+- **Server side, NOT checked (SSH from Claude needs William):** all 24 stores read "offline since 17:58" at once at about
+  17:59 on 16 Dec while History said 15 answered: look for a relay restart or stall,
+  `ssh srv1 "sudo journalctl -u koenekt-link --since '2026-12-16 17:50' --until '2026-12-16 18:05' --no-pager | tail -60"`.
+  MEGAFRESH read offline since 17:30 with its PC up on the VPN: the relay had not heard Reporter's Link agent on that PC
+  (PC on ≠ agent polling; the agent backs off up to 5 minutes after failures). History showed stock value −R 58 471 102 in
+  the recording: not looked into.
+- To release (William's word needed): merge `fix/1.11.1` to `main`, `clean assembleRelease bundleRelease`, GitHub, F-Droid,
+  Drive, website downloads (deploy.ps1), Play; publish `docs/`.
+
+Earlier: **25 November 2026 (night), Claude (Windows PC) — RELEASED 1.11.0 (20) at William's word ("now release the
 android app and deploy the website"): four tabs, till slips, slips-only logins.** `feat/four-tabs` is merged into `main`
 (`7f2121e`, pushed; the MAIN CHECKOUT's local `main` is behind because it holds another session's uncommitted
 `README-HANDOFF.md` and `docs/privacy.html`: pull there once those are settled).

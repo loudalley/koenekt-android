@@ -64,6 +64,7 @@ final class EditPersonFlow implements MainActivity.Flow {
     }
 
     @Override public void show() {
+        if (a.gone(this)) return;   // closed while an answer was on its way
         a.setBar("Edit details", true); a.onBack(this::back);
         LinearLayout screen = Ui.column(a);
         ScrollView scroll = new ScrollView(a); scroll.setFillViewport(true);

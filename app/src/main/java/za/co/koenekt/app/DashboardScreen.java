@@ -90,6 +90,7 @@ final class DashboardScreen {
         }
         JSONObject L = layout();
         HorizontalChips chips = new HorizontalChips(page);
+        chips.add(s.scopeLabel(), () -> s.pickScope(this::render));   // all stores, a type or one store, as in Now
         chips.add(HistoryMath.label(HistoryMath.PERIODS, L.optString("period", "mtd")), () -> pick("Period", HistoryMath.PERIODS, L.optString("period", "mtd"), v -> set(L, "period", v)));
         chips.add(HistoryMath.label(HistoryMath.COMPARES, L.optString("compare", "prev_year")), () -> pick("Compare with", HistoryMath.COMPARES, L.optString("compare", "prev_year"), v -> set(L, "compare", v)));
         chips.add(today() ? "Today included (live)" : "Past days only", () -> { put(L, "today", !today()); changed(); s.refreshNow(); });
@@ -147,14 +148,16 @@ final class DashboardScreen {
         String kind = t.optString("kind"); Metric m = Metric.of(t.optString("metric"));
         LocalDate today = PastData.today();
         String[] p = period(t), c = against(t, p);
-        List<String> ids = s.past.scopeIds(t.optJSONObject("scope"));
+        List<String> only = s.scopeIds();   // the store or type chosen above goes before a tile's own "For"
+        List<String> ids = only != null ? only : s.past.scopeIds(t.optJSONObject("scope"));
+        String whose = only != null ? s.scopeLabel() : s.past.scopeName(t.optJSONObject("scope"));
         HistoryMath.History h = today() ? s.past.withToday() : s.past.history();
         if (kind.equals("kpi")) {
             Agg now = HistoryMath.agg(h, ids, p[0], p[1], s.owner());
             box.addView(Ui.label(a, m.label));
             TextView v = Ui.title(a, now == null ? "—" : HistoryMath.format(now.value(m), m), 22); v.setSingleLine(true); Ui.gap(box, 6); box.addView(v); Ui.gap(box, 6);
             double ch = HistoryMath.delta(h, ids, p, c, today, m, s.owner());
-            box.addView(Ui.text(a, s.past.scopeName(t.optJSONObject("scope")) + " · " + HistoryMath.range(p, today), 12.5f, Ui.MUTED));
+            box.addView(Ui.text(a, whose + " · " + HistoryMath.range(p, today), 12.5f, Ui.MUTED));
             String vs = layout().optString("compare", "prev_year");
             // a period that runs to today is compared on its completed days (HistoryMath.fair)
             if (!Double.isNaN(ch)) box.addView(changeView(ch, m, " vs " + ("prev_period".equals(t.optString("compare", vs)) ? "the period before" : "last year")
@@ -163,7 +166,7 @@ final class DashboardScreen {
             int days = Math.max(1, t.optInt("days", 30)); LocalDate y = today() ? today : today.minusDays(1);
             String from = y.minusDays(days - 1).toString(), to = y.toString();
             box.addView(Ui.label(a, m.label + " by day · last " + days + " days"));
-            box.addView(Ui.text(a, s.past.scopeName(t.optJSONObject("scope")), 12.5f, Ui.MUTED)); Ui.gap(box, 8);
+            box.addView(Ui.text(a, whose, 12.5f, Ui.MUTED)); Ui.gap(box, 8);
             Chart chart = new Chart(a);
             chart.days(new double[][]{HistoryMath.series(h, ids, from, to, m, s.owner())}, dayLabels(from, days, today), v -> HistoryMath.format(v, m));
             box.addView(chart, new LinearLayout.LayoutParams(-1, dp(170)));
@@ -171,14 +174,14 @@ final class DashboardScreen {
             String by = t.optString("by", "store");
             box.addView(Ui.label(a, m.label + " by " + HistoryMath.label(BYS, by).toLowerCase(java.util.Locale.ROOT)));
             box.addView(Ui.text(a, HistoryMath.range(p, today), 12.5f, Ui.MUTED)); Ui.gap(box, 8);
-            ranking(box, s.past.entities(by), m, p, c, 10, h);
+            ranking(box, entities(by, only), m, p, c, 10, h);
         } else if (kind.equals("table")) {
             String by = t.optString("by", "store");
             box.addView(Ui.label(a, "By " + HistoryMath.label(BYS, by).toLowerCase(java.util.Locale.ROOT)));
             box.addView(Ui.text(a, HistoryMath.range(p, today), 12.5f, Ui.MUTED)); Ui.gap(box, 4);
             List<Metric> cols = new ArrayList<>();
             for (String k : PastData.strings(t.optJSONArray("metrics"))) if (metricOk(Metric.of(k), s.owner())) cols.add(Metric.of(k));
-            for (PastData.Entity e : s.past.entities(by)) {
+            for (PastData.Entity e : entities(by, only)) {
                 Agg now = HistoryMath.agg(h, e.ids, p[0], p[1], s.owner());
                 if (now == null) continue;        // no figures at all in the period: it was a row of dashes
                 box.addView(Ui.divider(a, 0));
@@ -195,7 +198,7 @@ final class DashboardScreen {
                 box.addView(r);
             }
         } else {   // live
-            List<Figures> live = s.all(); Figures tot = StoreMath.total("All", live);
+            List<Figures> live = only != null ? s.shown() : s.all(); Figures tot = StoreMath.total("All", live);
             int answered = 0; for (Figures f : live) if (f.answered) answered++;
             box.addView(Ui.label(a, "Live today · " + answered + " of " + live.size() + " stores answered")); Ui.gap(box, 8);
             LinearLayout row = Ui.row(a); row.setGravity(Gravity.TOP); box.addView(row, Ui.fill(a, -1));
@@ -206,6 +209,17 @@ final class DashboardScreen {
         }
         if (edit) editTools(box, t, index);
         return box;
+    }
+    /** A tile's rows, narrowed to the stores chosen for every section (a group or type keeps its stores among them). */
+    private List<PastData.Entity> entities(String by, List<String> only) {
+        List<PastData.Entity> all = s.past.entities(by);
+        if (only == null) return all;
+        List<PastData.Entity> out = new ArrayList<>();
+        for (PastData.Entity e : all) {
+            List<String> ids = new ArrayList<>(e.ids); ids.retainAll(only);
+            if (!ids.isEmpty()) out.add(new PastData.Entity(e.key, e.name, ids));
+        }
+        return out;
     }
     private void mini(LinearLayout row, String label, String value) {
         LinearLayout c = Ui.column(a); TextView v = Ui.title(a, value, 18); v.setSingleLine(true); c.addView(v); c.addView(Ui.text(a, label, 12, Ui.MUTED));

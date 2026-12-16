@@ -266,7 +266,7 @@ website's `#store/<id>/till/<no>`.
 (App Link, `autoVerify`; the relay serves `/.well-known/assetlinks.json` with the Play App Signing and upload
 certificates) or `koenekt://join/CODE` (the `/j` web page's button); the relay's `/api/join/check` says what
 it is for; the person chooses a username and password (`/api/join`) and is signed in to My stores. A reset
-code asks only for a new password. Account (store login): Change store password, Delete my store login
+code asks only for a new password. Account (store login): Change store password; Delete my store login is under About & privacy → Delete account since 1.11.1
 (`/api/me/password`, `/api/me/delete`; Play's in-app deletion), and for owners **Team** (`TeamFlow`: logins,
 Invite staff with a QR code (`QrView` paints the relay's rows; no QR library, no camera permission) and Share,
 reset code, remove, revoke open invites). `AppPolicy.inviteCode/joinCode/isJoinLink`, `linkAllowed` gained the

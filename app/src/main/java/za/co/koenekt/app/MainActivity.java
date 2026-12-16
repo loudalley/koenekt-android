@@ -90,6 +90,8 @@ public final class MainActivity extends Activity {
      * connections, so with many stores they never queue the dashboard, a report or opening a store behind them.
      */
     private final ExecutorService liveWorker = Executors.newFixedThreadPool(6);
+    // Slips and reports wait up to 20 s a try for a shop PC; on linkWorker four of them held up Team and the store list.
+    private final ExecutorService askWorker = Executors.newFixedThreadPool(4);
     /** My stores (Koenekt Link relay) session: a bearer token, never a password. */
     private String linkToken = "", linkUser = "", linkRole = "";
     private StoresScreen storesScreen;
@@ -378,6 +380,11 @@ public final class MainActivity extends Activity {
     void rememberCompany(Company company) { getPreferences(MODE_PRIVATE).edit().putString("company_url", company.url).apply(); }
 
     interface Done { void accept(JSONObject data); }
+    /**
+     * Has this screen (Team, Add employee, Join…) been closed? An answer that comes in after that must not draw
+     * the screen again, over the tab showing now: each of them checks this first in show().
+     */
+    boolean gone(Flow screen) { return flow != screen; }
     /** People API call on the worker; results are dropped if the session changed or the app locked meanwhile. */
     void request(String path, JSONObject body, Done ok, Consumer<String> failed) { request("POST", path, body, ok, failed); }
     /** As above with an explicit method for a body (the website's PUT endpoints). */
@@ -542,6 +549,66 @@ public final class MainActivity extends Activity {
         return true;
     }
 
+    /**
+     * Signs in on the worker: People, management too for the master login, and My stores unless this phone keeps
+     * the store login it has (signing in again after People or management ended). `failed` gets the reasons when
+     * nothing accepted the login; otherwise `accepted` runs, the sign-in is saved and Today opens.
+     */
+    private void signIn(String username, String password, String otp, boolean keepStores, Runnable accepted, Consumer<String> failed) {
+        String origin = workspace;
+        busy = true; int attempt = ++epoch;
+        boolean remember = vault.deviceSecured();
+        worker.execute(() -> {
+            boolean adminOk = false, peopleOk = false;
+            JSONObject person = null; String failure = "";
+            if (username.equalsIgnoreCase("master")) {
+                try { api(AppPolicy.ADMIN + "/licences/api/login", new JSONObject().put("password", password).put("code", otp)); adminOk = true; }
+                catch (Exception e) { failure = "Management: " + friendly(e); }
+            }
+            try {
+                api(origin + "/api/login", new JSONObject().put("username", username).put("password", password).put("code", otp).put("remember_device", remember));
+                person = api(origin + "/api/me", null); peopleOk = true;
+            } catch (Exception e) { failure += (failure.isEmpty() ? "" : "\n") + "People: " + friendly(e); }
+            // A store login (My stores) is made by Koenekt; most People accounts have none, so its refusal is not shown.
+            String[] store = keepStores ? null : linkLogin(username, password);
+            final boolean gotAdmin = adminOk, gotPeople = peopleOk;
+            final JSONObject account = person; final String msg = failure;
+            runOnUiThread(() -> {
+                if (attempt != epoch || isFinishing() || isDestroyed()) return;
+                busy = false;
+                if (!gotPeople && !gotAdmin && store == null) { failed.accept(msg); return; }
+                accepted.run();
+                if (!keepStores) setLink(store, username);
+                operator = gotAdmin; peopleSession = gotPeople; applyPerson(account); companies = null;
+                String shown = !gotPeople && !gotAdmin ? "" : msg;   // a store-only login has no People account to complain about
+                notice = shown.isEmpty() ? "" : shown + "\nAvailable sections are shown below. Sign in again to retry the other service.";
+                getPreferences(MODE_PRIVATE).edit().putString("workspace", workspace).apply();
+                rememberSignIn();
+            });
+        });
+    }
+    /** People or management ended (or was never signed in) while My stores is: sign in to them, keeping the store login. */
+    private void signInAgain() {
+        if (busy || locked) return;
+        LinearLayout box = Ui.column(this); box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(Ui.text(this, "Your Koenekt People login." + (linkToken.isEmpty() ? "" : " My stores stays signed in."), 14, Ui.MUTED)); Ui.gap(box, 12);
+        EditText user = Ui.field(box, "Username", "Your username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText pw = Ui.field(box, "Password", "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText code = Ui.field(box, "Authenticator code", "Only for the master login", InputType.TYPE_CLASS_NUMBER);
+        ScrollView scroll = new ScrollView(this); scroll.addView(box);   // three fields and a keyboard on a small phone
+        android.app.AlertDialog dialog = Ui.dialog(this).setTitle("Sign in again").setView(scroll)
+                .setNegativeButton("Cancel", null).setPositiveButton(R.string.sign_in, null).show();
+        TextView go = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+        go.setOnClickListener(v -> {
+            if (busy) return;
+            String u = user.getText().toString().trim(), p = pw.getText().toString(), otp = code.getText().toString().trim();
+            if (u.isEmpty() || p.isEmpty()) { pw.setError(getString(R.string.credentials_required)); return; }
+            go.setEnabled(false);
+            signIn(u, p, otp, !linkToken.isEmpty(), dialog::dismiss,
+                    msg -> { go.setEnabled(true); pw.setText(""); code.setText(""); pw.setError(msg); });
+        });
+    }
+
     private void loginScreen(String message) {
         leaveWeb(); flow = null; currentTitle = "Koenekt"; setBar(null, false); showNav(false);
         LinearLayout page = page(); page.setPadding(dp(24), dp(44), dp(24), dp(28));
@@ -569,41 +636,12 @@ public final class MainActivity extends Activity {
         page.addView(signIn, Ui.fill(this, 54));
         signIn.setOnClickListener(v -> {
             if (busy) return;
-            String origin = workspace;
             String username = user.getText().toString().trim(), password = pw.getText().toString(), otp = code.getText().toString().trim();
             if (username.isEmpty() || password.isEmpty()) { error.setText(R.string.credentials_required); return; }
-            busy = true; Ui.enable(signIn, false); signIn.setText(R.string.signing_in); error.setText("");
+            Ui.enable(signIn, false); signIn.setText(R.string.signing_in); error.setText("");
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(pw.getWindowToken(), 0);
-            int attempt = ++epoch; workspace = origin;
-            boolean remember = vault.deviceSecured();
-            worker.execute(() -> {
-                boolean adminOk = false, peopleOk = false;
-                JSONObject person = null; String failure = "";
-                if (username.equalsIgnoreCase("master")) {
-                    try { api(AppPolicy.ADMIN + "/licences/api/login", new JSONObject().put("password", password).put("code", otp)); adminOk = true; }
-                    catch (Exception e) { failure = "Management: " + friendly(e); }
-                }
-                try {
-                    api(origin + "/api/login", new JSONObject().put("username", username).put("password", password).put("code", otp).put("remember_device", remember));
-                    person = api(origin + "/api/me", null); peopleOk = true;
-                } catch (Exception e) { failure += (failure.isEmpty() ? "" : "\n") + "People: " + friendly(e); }
-                // A store login (My stores) is made by Koenekt; most People accounts have none, so its refusal is not shown.
-                String[] store = linkLogin(username, password);
-                final boolean gotAdmin = adminOk, gotPeople = peopleOk;
-                final JSONObject account = person; final String msg = failure;
-                runOnUiThread(() -> {
-                    if (attempt != epoch || isFinishing() || isDestroyed()) return;
-                    busy = false; pw.setText(""); code.setText("");
-                    if (!gotPeople && !gotAdmin && store == null) {
-                        Ui.enable(signIn, true); signIn.setText(R.string.sign_in); error.setText(msg); return;
-                    }
-                    setLink(store, username);
-                    operator = gotAdmin; peopleSession = gotPeople; applyPerson(account); companies = null;
-                    String shown = !gotPeople && !gotAdmin ? "" : msg;   // a store-only login has no People account to complain about
-                    notice = shown.isEmpty() ? "" : shown + "\nAvailable sections are shown below. Sign in again to retry the other service.";
-                    getPreferences(MODE_PRIVATE).edit().putString("workspace", workspace).apply();
-                    rememberSignIn();
-                });
+            signIn(username, password, otp, false, () -> { pw.setText(""); code.setText(""); }, msg -> {
+                pw.setText(""); code.setText(""); Ui.enable(signIn, true); signIn.setText(R.string.sign_in); error.setText(msg);
             });
         });
         Ui.gap(page, 8);
@@ -680,7 +718,13 @@ public final class MainActivity extends Activity {
         Ui.gap(page, 6);
         String first = displayName.trim().isEmpty() ? "" : displayName.trim().split("\\s+")[0];
         page.addView(Ui.title(this, greeting() + (first.isEmpty() ? "" : ", " + first), 30)); Ui.gap(page, 20);
-        if (!notice.isEmpty()) { page.addView(Ui.notice(this, notice, false)); Ui.gap(page, 16); }
+        if (!notice.isEmpty()) {
+            page.addView(Ui.notice(this, notice, false)); Ui.gap(page, 8);
+            // A notice that says to sign in again gets the button that does it, for the service it names.
+            if (notice.contains("My stores session")) page.addView(Ui.secondary(this, "Sign in to My stores", this::connectStores), Ui.fill(this, 48));
+            else if (notice.contains("Sign in again")) page.addView(Ui.secondary(this, "Sign in again", this::signInAgain), Ui.fill(this, 48));
+            Ui.gap(page, 16);
+        }
         int shown = 0;
         boolean stores = hasTab(TAB_STORES) && storesScreen != null;
         boolean slipsOnly = stores && storesScreen.slipsOnly();   // a login that may see till slips and nothing else
@@ -761,17 +805,21 @@ public final class MainActivity extends Activity {
         StoresScreen s = storesScreen;
         List<StoreMath.Figures> all = s.all();
         StoreMath.Figures total = StoreMath.total("All", all);
-        int live = 0;
-        for (StoreMath.Figures f : all) if ("ok".equals(s.state.get(f.id))) live++;
+        int live = 0, asking = 0;   // asking: no answer yet in this round, so the total is not complete
+        for (StoreMath.Figures f : all) {
+            String st = s.state.getOrDefault(f.id, "asking");
+            if (st.equals("ok")) live++; else if (st.equals("asking")) asking++;
+        }
         String at = StoreMath.clock(total.asOf), value, sub;
         if (!s.listLoaded()) { value = "\u2026"; sub = s.listError().isEmpty() ? "Asking the shop PCs" : s.listError(); }
         else if (all.isEmpty()) { value = "No stores yet"; sub = "A store appears once its shop PC is approved for your login."; }
         else {
             value = Double.isNaN(total.sales) ? "\u2026" : StoreMath.money(total.sales);
-            sub = live + " of " + all.size() + (all.size() == 1 ? " store" : " stores") + " live"
+            sub = (asking > 0 ? "Asking " + asking + " of " + all.size() + (all.size() == 1 ? " shop PC" : " shop PCs") + "\u2026 " + live + " live so far"
+                    : live + " of " + all.size() + (all.size() == 1 ? " store" : " stores") + " live")
                     + (Double.isNaN(total.receipts) ? "" : " \u00b7 " + StoreMath.count(total.receipts) + " receipts");
         }
-        page.addView(todayCard("Sales today" + (at.isEmpty() ? "" : " \u00b7 " + at), value, sub, true, () -> showTab(TAB_STORES)));
+        page.addView(todayCard((asking > 0 ? "Sales so far" : "Sales today") + (at.isEmpty() ? "" : " \u00b7 " + at), value, sub, true, () -> showTab(TAB_STORES)));
     }
     private void staffCard(LinearLayout page) {
         String value = staffIn >= 0 ? staffIn + " of " + staffTotal : staffIn == -2 ? "\u2013" : "\u2026";
@@ -839,11 +887,15 @@ public final class MainActivity extends Activity {
         } else {
             if ("owner".equals(linkRole)) addRow(logins, Ui.listRow(this, null, "Team", "Invite staff, reset codes, remove logins", null, this::startTeam));
             addRow(logins, Ui.listRow(this, null, "Change store password", "For " + linkUser + "; other phones are signed out", null, this::changeStorePassword));
-            addRow(logins, Ui.listRow(this, null, "My stores: " + linkUser, "Sign out of My stores on this phone", null, this::disconnectStores));
+            addRow(logins, Ui.listRow(this, null, "Stores to show", "Choose which of your stores appear", null, () -> { showTab(TAB_STORES); storesScreen.chooseStores(); }));
+            // Only when another login stays signed in; with My stores alone, Sign out below is the same thing.
+            if (peopleSession || operator)
+                addRow(logins, Ui.listRow(this, null, "Sign out of My stores only", linkUser + " \u00b7 People stays signed in", null, this::disconnectStores));
         }
+        if (!peopleSession) addRow(logins, Ui.listRow(this, null, "Sign in to People", "Staff, attendance and leave, with your People login", null, this::signInAgain));
         boolean ownAccount = peopleSession && !role.equals("master");   // master's login is managed by Koenekt
         if (ownAccount) addRow(logins, Ui.listRow(this, null, "Change password", "Other phones and browsers will need the new one", null, () -> startPasswordChange(false)));
-        addRow(logins, Ui.listRow(this, null, "Refresh access", "Reload your companies and permissions", null, this::refreshAccess));
+        addRow(logins, Ui.listRow(this, null, "Reload companies", "Fetch your companies and permissions again", null, this::refreshAccess));
         page.addView(logins); Ui.gap(page, 24);
 
         List<AppPolicy.Feature> pages = officePages();
@@ -873,11 +925,6 @@ public final class MainActivity extends Activity {
             Ui.gap(page, 4);
             TextView delete = Ui.quiet(this, "Delete my account", () -> PasswordFlow.confirmDelete(this));
             delete.setTextColor(Ui.DANGER); page.addView(delete, Ui.fill(this, 48));
-        }
-        if (!linkToken.isEmpty()) {
-            Ui.gap(page, 4);
-            TextView deleteStore = Ui.quiet(this, "Delete my store login", this::deleteStoreLogin);
-            deleteStore.setTextColor(Ui.DANGER); page.addView(deleteStore, Ui.fill(this, 48));
         }
         Ui.gap(page, 20);
         TextView version = Ui.text(this, "Koenekt " + BuildConfig.VERSION_NAME, 13, Ui.MUTED); version.setGravity(Gravity.CENTER); page.addView(version);
@@ -1210,7 +1257,7 @@ public final class MainActivity extends Activity {
     void linkRequest(String method, String path, JSONObject body, Done ok, Consumer<String> failed) {
         int attempt = epoch; String token = linkToken, url = AppPolicy.link() + path;
         if (token.isEmpty()) return;
-        (path.endsWith("/live") ? liveWorker : linkWorker).execute(() -> {
+        (path.endsWith("/live") ? liveWorker : path.startsWith("/api/stores/") ? askWorker : linkWorker).execute(() -> {
             try {
                 JSONObject data = linkApi(url, method, body, token);
                 runOnUiThread(() -> { if (attempt == epoch && token.equals(linkToken) && !isDestroyed()) ok.accept(data); });
@@ -1268,9 +1315,14 @@ public final class MainActivity extends Activity {
 
     private void about() {
         Ui.dialog(this).setTitle("Koenekt " + BuildConfig.VERSION_NAME)
-                .setMessage("People, licences, Reporter updates and My stores.\n\nThis app connects to your existing Koenekt services over HTTPS. My stores shows live till figures that your shop PCs send through Koenekt while you have it open; the app keeps no copy of them after you leave it. A till slip is fetched from the shop PC when you open it; the picture or PDF made to send it stays in the app's own cache for up to an hour, then it is deleted. Server permissions determine what you can view and change.\n\nPasswords and authenticator codes are not saved. Remembered session tokens are encrypted using Android Keystore and require device authentication to restore. Unlock with a strong biometric such as fingerprint, or the phone's PIN, pattern or password. Android 8 uses the device credential. Sign out forgets the saved login. Expired or revoked server sessions require a new Koenekt sign-in.\n\nStaff, attendance, payroll and licence information stays with your Koenekt service. Exported reports are saved only to a location you select. The app has no advertising or analytics SDKs. Screenshots, screen recordings and recent-app previews of Koenekt are blocked unless you turn on More → Allow screenshots on this phone.\n\nFor account access or correction, contact your organisation's administrator. To delete your login, use More → Delete my account (a My stores login: More → Delete my store login); if you can no longer sign in, use Delete account below. A My stores login you make with an invite code keeps only a hash of your password on Koenekt's server; the app never stores it. The app does not use the camera: your phone's own camera reads an invite's QR code. Deleting a login does not erase employment records that the organisation must retain.\n\nAn internet connection is required. Phone biometrics unlock this app; staff fingerprint/face enrollment still uses the connected clocks.\n\nFonts: IBM Plex Sans and IBM Plex Mono (© IBM Corp.) and Big Shoulders Display (© The Big Shoulders Project Authors), under the SIL Open Font License 1.1; the licences are included in the app.")
+                .setMessage("People, licences, Reporter updates and My stores.\n\nThis app connects to your existing Koenekt services over HTTPS. My stores shows live till figures that your shop PCs send through Koenekt while you have it open; the app keeps no copy of them after you leave it. A till slip is fetched from the shop PC when you open it; the picture or PDF made to send it stays in the app's own cache for up to an hour, then it is deleted. Server permissions determine what you can view and change.\n\nPasswords and authenticator codes are not saved. Remembered session tokens are encrypted using Android Keystore and require device authentication to restore. Koenekt stays unlocked while it is open, also when you switch to another app and back; it locks when you close it. Unlock with a strong biometric such as fingerprint, or the phone's PIN, pattern or password. Android 8 uses the device credential. Sign out forgets the saved login. Expired or revoked server sessions require a new Koenekt sign-in.\n\nStaff, attendance, payroll and licence information stays with your Koenekt service. Exported reports are saved only to a location you select. The app has no advertising or analytics SDKs. Screenshots, screen recordings and recent-app previews of Koenekt are blocked unless you turn on More → Allow screenshots on this phone.\n\nFor account access or correction, contact your organisation's administrator. To delete your login, use More → Delete my account (a My stores login: Delete account below); if you can no longer sign in, Delete account below also opens the web page for that. A My stores login you make with an invite code keeps only a hash of your password on Koenekt's server; the app never stores it. The app does not use the camera: your phone's own camera reads an invite's QR code. Deleting a login does not erase employment records that the organisation must retain.\n\nAn internet connection is required. Phone biometrics unlock this app; staff fingerprint/face enrollment still uses the connected clocks.\n\nFonts: IBM Plex Sans and IBM Plex Mono (© IBM Corp.) and Big Shoulders Display (© The Big Shoulders Project Authors), under the SIL Open Font License 1.1; the licences are included in the app.")
                 .setNeutralButton("Privacy policy", (d,w) -> openExternal(AppPolicy.PRIVACY_URL))
-                .setNegativeButton("Delete account", (d,w) -> openExternal(AppPolicy.DELETE_ACCOUNT_URL))
+                .setNegativeButton("Delete account", (d,w) -> {
+                    // The My stores login on this phone is deleted here in the app; any other login from the web page.
+                    if (linkToken.isEmpty()) { openExternal(AppPolicy.DELETE_ACCOUNT_URL); return; }
+                    Ui.choose(this, "Delete which login?", new String[]{"My stores login " + linkUser, "Another login (opens a web page)"}, -1,
+                            w2 -> { if (w2 == 0) deleteStoreLogin(); else openExternal(AppPolicy.DELETE_ACCOUNT_URL); });
+                })
                 .setPositiveButton("Close", null).show();
     }
     private void openExternal(String url) {
@@ -1287,7 +1339,7 @@ public final class MainActivity extends Activity {
     private void signOut() {
         authAttempt++; authInProgress = false; pinPromptActive = false; pendingAuthAttempt = 0; afterUnlock = null; busy = false;
         if (authentication != null) authentication.cancel();
-        vault.clear(); locked = false; hideShield(); pendingFileRequest = 0; pendingFileResult = null;
+        vault.clear(); kept = null; locked = false; hideShield(); pendingFileRequest = 0; pendingFileResult = null;
         linkLogout(); setLink(null, "");
         epoch++; operator = false; peopleSession = false; caps.clear(); notice = "";
         companies = null; peopleScreen = null; liveScreen = null; updatesScreen = null; flow = null; tab = TAB_HOME;
@@ -1332,6 +1384,8 @@ public final class MainActivity extends Activity {
         panel.setGravity(Gravity.CENTER); panel.setBackgroundColor(Ui.BG);
         ImageView mark = new ImageView(this); mark.setImageResource(Ui.brandMark()); mark.setContentDescription("Koenekt");
         panel.addView(mark, new LinearLayout.LayoutParams(dp(54), dp(74)));
+        // No message: the app is only in the background and comes back by itself (comeBack), so just the mark.
+        if (message.isEmpty()) { panel.setOnClickListener(v -> requestUnlock()); shield = panel; shell.addView(shield, new FrameLayout.LayoutParams(-1, -1)); return; }
         Ui.gap(panel, 28); TextView heading = Ui.title(this, "Koenekt is locked", 26); heading.setGravity(Gravity.CENTER); panel.addView(heading);
         Ui.gap(panel, 10); TextView body = Ui.text(this, message, 16, Ui.MUTED); body.setGravity(Gravity.CENTER); panel.addView(body);
         Ui.gap(panel, 36); panel.addView(Ui.primary(this, "Unlock", this::requestUnlock), Ui.fill(this, 54));
@@ -1360,6 +1414,7 @@ public final class MainActivity extends Activity {
     private void requestUnlock() {
         if (!locked || authInProgress || busy || !foreground || setupInProgress || isDestroyed()) return;
         if (!vault.deviceSecured()) { signOut(); toast("Set a device screen lock, then sign in again."); return; }
+        if (kept != null && afterUnlock == null) { comeBack(); return; }
         final int attempt = ++authAttempt;
         authInProgress = true; authentication = new CancellationSignal();
         if (android.os.Build.VERSION.SDK_INT >= 28) {
@@ -1400,6 +1455,7 @@ public final class MainActivity extends Activity {
     }
 
     private void restoreSavedSession() {
+        kept = null;   // the saved login is read now, whatever was held from before
         final JSONObject saved;
         try { saved = vault.read(); workspace = AppPolicy.workspace(saved.getString("workspace")); }
         catch (Exception e) { signOut(); toast("Saved login is unavailable or device security changed. Sign in again."); return; }
@@ -1597,7 +1653,7 @@ public final class MainActivity extends Activity {
                     int status = c.getResponseCode();
                     if (status != 200) throw new Exception("Download failed (" + status + "). Refresh the page and try again.");
                     type = c.getContentType();
-                    if (type != null && (type.contains("text/html") || type.contains("application/json"))) throw new Exception("Your session may have ended. Refresh access and sign in again.");
+                    if (type != null && (type.contains("text/html") || type.contains("application/json"))) throw new Exception("Your session may have ended. Tap More, then Reload companies, and sign in again.");
                     name = URLUtil.guessFileName(url, c.getHeaderField("Content-Disposition"), type);
                     try (InputStream in = c.getInputStream()) { bytes = readLimited(in, MAX_EXPORT); }
                 } finally { c.disconnect(); }
@@ -1710,13 +1766,47 @@ public final class MainActivity extends Activity {
         if (afterConfirm != null) { leftDuringConfirm = true; return; }
         lockInBackground();
     }
+    /**
+     * The sessions in use when the app went to the background, in memory only (never saved): coming back while the
+     * app is still open puts them back with no fingerprint (comeBack). Closing the app drops them.
+     */
+    private JSONObject kept;
+    private JSONObject openSessions() {
+        try {
+            return new JSONObject()
+                    .put("people", peopleSession ? AppPolicy.sessionCookie(CookieManager.getInstance().getCookie(workspace + "/"), "adms_session") : "")
+                    .put("management", operator ? AppPolicy.sessionCookie(CookieManager.getInstance().getCookie(AppPolicy.ADMIN + "/licences/"), "kls_session") : "")
+                    .put("link", linkToken);
+        } catch (Exception e) { return null; }
+    }
+    /** Back in the app while it stayed open: the kept sessions go back in and the screen carries on where it was. */
+    private void comeBack() {
+        JSONObject back = kept; int attempt = epoch;
+        String p = back.optString("people"), a = back.optString("management");
+        int[] remaining = { (p.isEmpty() ? 0 : 1) + (a.isEmpty() ? 0 : 1) };
+        Runnable go = () -> {
+            if (attempt != epoch || isDestroyed() || !foreground || kept != back) return;   // left again: the next return retries
+            kept = null; linkToken = back.optString("link");
+            boolean resumeFile = pendingFileRequest != 0, stay = resumeFile || resumable(web.getUrl());
+            releaseLock();
+            if (!stay) resumeScreen();
+            else if (!resumeFile && !locked && web.getProgress() < 100) web.reload();
+        };
+        if (remaining[0] == 0) { go.run(); return; }
+        // A cookie that cannot be put back shows up as an ended session on the next request, as usual.
+        ValueCallback<Boolean> installed = ok -> { if (--remaining[0] == 0) go.run(); };
+        String secure = AppPolicy.isDevOrigin(workspace) ? "" : " Secure;";
+        if (!p.isEmpty()) CookieManager.getInstance().setCookie(workspace + "/", p + "; Path=/;" + secure + " HttpOnly; SameSite=Lax", installed);
+        if (!a.isEmpty()) CookieManager.getInstance().setCookie(AppPolicy.ADMIN + "/licences/", a + "; Path=/licences; Secure; HttpOnly; SameSite=Strict", installed);
+    }
     private void lockInBackground() {
         if (vault.exists() || signedIn()) {
             // Without a screen lock the return cannot be protected, so sign out, except while
             // the user is in a file picker, Save dialog or print screen this app opened.
             if (!vault.deviceSecured()) { if (!externalTask) signOut(); return; }
+            if (!locked) kept = signedIn() ? openSessions() : null;   // before the cookies and the token are cleared below
             epoch++; busy = false;
-            showLock("Unlock to continue.");
+            showLock(kept != null ? "" : "Unlock to continue.");
             web.stopLoading(); web.onPause(); web.pauseTimers();
             CookieManager.getInstance().removeAllCookies(null);
             linkToken = "";   // read again from the vault after unlocking, like the cookies
@@ -1727,7 +1817,7 @@ public final class MainActivity extends Activity {
         if (authentication != null) authentication.cancel();
         if (confirmation != null) confirmation.cancel();
         afterConfirm = null;
-        epoch++; worker.shutdownNow(); linkWorker.shutdownNow(); liveWorker.shutdownNow(); cancelExport();
+        epoch++; worker.shutdownNow(); linkWorker.shutdownNow(); liveWorker.shutdownNow(); askWorker.shutdownNow(); cancelExport();
         if (uploadCallback != null) uploadCallback.onReceiveValue(null);
         if (web != null) { if (web.getParent() instanceof ViewGroup parent) parent.removeView(web); web.destroy(); }
         super.onDestroy();

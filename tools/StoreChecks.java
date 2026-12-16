@@ -135,5 +135,12 @@ public class StoreChecks {
         check(!h.stores.get("s2").containsKey("2026-11-10"), "the loaded history is not changed");
         check(za.co.koenekt.app.HistoryMath.range(mtd, today).equals("1 Nov – 9 Nov")
                 && za.co.koenekt.app.HistoryMath.nice("2025-11-01", today).equals("1 Nov 2025"), "dates as text");
+
+        // "PC offline since": at 18:01 on 16 Dec, a PC last seen at 18:14 the day before must say which day
+        java.util.TimeZone sast = java.util.TimeZone.getTimeZone("Africa/Johannesburg");
+        long at = 1797436860000L;                        // 2026-12-16 18:01 SAST
+        check(StoreMath.since(at / 1000 - 31 * 60, at, sast).equals("17:30"), "offline since a time today");
+        check(StoreMath.since(at / 1000 - 24 * 3600 + 13 * 60, at, sast).equals("Tue 15 Dec 18:14"), "offline since another day names the day");
+        check(StoreMath.since(0, at, sast).isEmpty(), "never seen says nothing");
     }
 }

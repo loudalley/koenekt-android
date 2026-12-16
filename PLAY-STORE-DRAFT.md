@@ -95,7 +95,7 @@ A Koenekt workspace and an internet connection are required.
   retention as supplied by the owner). Source is `docs/` on `main` (GitHub Pages).
 - Public deletion-request URL: DONE, https://loudalley.github.io/koenekt-android/delete-account.html.
   In-app deletion: Account → Delete my account since 1.6.0; My stores logins people make
-  themselves (1.9.0, join with an invite code): Account → Delete my store login. About & privacy
+  themselves (1.9.0, join with an invite code): More → About & privacy → Delete account (1.11.1; before that, Delete my store login on the More page). About & privacy
   also links to the external deletion and privacy pages, which cover both.
 - Review access to a synthetic customer workspace with instructions that do not
   depend on a reviewer's access to the operator's personal authenticator. Do not

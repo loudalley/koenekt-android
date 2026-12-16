@@ -38,6 +38,7 @@ final class JoinFlow implements MainActivity.Flow {
     private boolean reset() { return info != null && !info.isNull("reset") && !info.optString("reset").isEmpty(); }
 
     @Override public void show() {
+        if (a.gone(this)) return;   // closed while an answer was on its way
         if (info == null && !code.isEmpty() && !autoChecked && !sending) { autoChecked = true; check(); }
         if (info == null) codeStep(); else detailsStep();
     }

@@ -26,6 +26,7 @@ final class PasswordFlow implements MainActivity.Flow {
     private int dp(float n) { return a.dp(n); }
 
     @Override public void show() {
+        if (a.gone(this)) return;   // closed while an answer was on its way
         a.setBar(forced ? "New password" : "Change password", !forced);
         a.onBack(() -> {
             if (sending) return;

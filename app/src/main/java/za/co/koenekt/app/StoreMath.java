@@ -140,6 +140,19 @@ public final class StoreMath {
     }
 
     /** "14:32" from "2026-11-03T14:32:10" or "2026-11-03 14:32:10"; "" when unknown. */
+    /**
+     * When a shop PC was last seen: the time alone today, the day too before that ("Tue 15 Dec 18:14"), so a
+     * PC that went off on another day is never read as "since" a time later today.
+     */
+    public static String since(double epochSeconds, long nowMillis, java.util.TimeZone zone) {
+        if (Double.isNaN(epochSeconds) || epochSeconds <= 0) return "";
+        java.util.Date then = new java.util.Date((long) (epochSeconds * 1000));
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyyMMdd", Locale.ROOT); day.setTimeZone(zone);
+        boolean today = day.format(then).equals(day.format(new java.util.Date(nowMillis)));
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(today ? "HH:mm" : "EEE d MMM HH:mm", Locale.ENGLISH);
+        f.setTimeZone(zone);
+        return f.format(then);
+    }
     public static String clock(String stamp) {
         if (stamp == null || stamp.length() < 16) return "";
         return stamp.substring(11, 16);

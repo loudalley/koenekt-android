@@ -1,0 +1,7 @@
+Fixes from the first week of 1.11:
+• The store you choose stays chosen across Now, Slips, History and Reports.
+• Koenekt stays unlocked while it is open, also when you switch to another app and back.
+• Team no longer gets stuck or draws over other pages.
+• "PC offline since" names the day when it was not today.
+• A "session expired" notice has a Sign in again button.
+• More: Stores to show, Reload companies; deleting a store login moved under About & privacy.

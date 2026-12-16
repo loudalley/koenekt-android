@@ -328,8 +328,7 @@ final class StoresScreen {
         return b.toString();
     }
     static String since(double epochSeconds) {
-        if (epochSeconds <= 0) return "";
-        return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date((long) (epochSeconds * 1000)));
+        return StoreMath.since(epochSeconds, System.currentTimeMillis(), java.util.TimeZone.getDefault());
     }
 
     // ------------------------------------------------------------------ dashboard
@@ -343,7 +342,7 @@ final class StoresScreen {
         if (!ready(page)) return;
         HorizontalScrollView scroll = new HorizontalScrollView(a); scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = Ui.row(a); scroll.addView(chips); page.addView(scroll); Ui.gap(page, 14);
-        addChip(chips, scopeLabel(), this::pickScope);
+        addChip(chips, scopeLabel(), () -> pickScope(this::render));
         addChip(chips, "Sort: " + dash.sort.label, () -> {
             List<Metric> ms = metrics(); String[] names = new String[ms.size()];
             for (int i = 0; i < names.length; i++) names[i] = ms.get(i).label;
@@ -441,17 +440,31 @@ final class StoresScreen {
         TextView t = Ui.text(a, text, 15, Ui.MUTED); t.setGravity(Gravity.CENTER); t.setPadding(dp(16), dp(48), dp(16), dp(48)); return t;
     }
 
-    private String scopeLabel() {
+    /** The one store every section is on, or "" when the choice is all stores or a store type. */
+    String scopeStore() { return dash.scope.startsWith("store:") && store(dash.scope.substring(6)) != null ? dash.scope.substring(6) : ""; }
+    /** A store picked in Slips or Reports: Now and History go to it too. A hidden store cannot be Now's choice, so that one clears it. */
+    void chooseStore(String id) {
+        String to = dash.shows(id) ? "store:" + id : "";
+        if (!to.equals(dash.scope)) { dash.scope = to; dash.save(); reorder = true; }
+    }
+    /** The stores of the choice, or null for all stores: History narrows its tiles to them. */
+    List<String> scopeIds() {
+        if (dash.scope.isEmpty()) return null;
+        List<String> out = new ArrayList<>(); for (Figures f : shown()) out.add(f.id); return out;
+    }
+    /** For a "Stores to show" row outside this screen (More). */
+    void chooseStores() { if (listLoaded) pickStores(); else a.toast("Your stores are still being fetched. Try again in a moment."); }
+    String scopeLabel() {
         if (dash.scope.startsWith("type:")) return dash.scope.substring(5);
         if (dash.scope.startsWith("store:")) { JSONObject s = store(dash.scope.substring(6)); if (s != null) return s.optString("name"); }
         return "All stores";
     }
-    private void pickScope() {
+    void pickScope(Runnable after) {
         List<String> keys = new ArrayList<>(), names = new ArrayList<>();
         keys.add(""); names.add("All stores");
         for (String t : dash.types()) { keys.add("type:" + t); names.add(t + " (type)"); }
         for (JSONObject s : stores) if (dash.shows(s.optString("store"))) { keys.add("store:" + s.optString("store")); names.add(s.optString("name")); }
-        Ui.choose(a, "Show", names.toArray(new String[0]), Math.max(0, keys.indexOf(dash.scope)), w -> { dash.scope = keys.get(w); dash.save(); reorder = true; render(); });
+        Ui.choose(a, "Show", names.toArray(new String[0]), Math.max(0, keys.indexOf(dash.scope)), w -> { dash.scope = keys.get(w); dash.save(); reorder = true; after.run(); });
     }
 
     // ------------------------------------------------------------------ customise
