@@ -1,8 +1,22 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
-Last updated: **16 December 2026, Claude (Windows PC) — 1.11.1 (21) fixes BUILT on branch `fix/1.11.1` (worktree
-`C:/Projects/koenekt-android-layout`, off `a56c45a`), committed locally, NOT pushed, NOT merged, NOT released: William has
-not said to release.** From William's screen recording of 1.11.0 with spoken notes ("we have bugs brother", 16 Dec 18:05).
+Last updated: **16 December 2026 (evening), Claude (Windows PC) — 1.11.1 (21) RELEASED at William's word ("release") to
+GitHub, F-Droid and Google Drive; the privacy and delete-account pages are live. NOT YET: the website download and Google
+Play (both wait for William, see "Release state").** Fixes from William's screen recording of 1.11.0 with spoken notes
+("we have bugs brother", 16 Dec 18:05); built on `fix/1.11.1` (worktree `C:/Projects/koenekt-android-layout`), which IS
+`main` now (`62d8a48`, fast-forward push; the main checkout's local `main` is still behind, as before).
+- **Release state:** `clean assembleRelease bundleRelease lintDebug` (lint no issues), PolicyChecks 127, StoreChecks 61,
+  ExportChecks 25; upload certificate 3E:3A:09... as before; `dist/1.11.1/Koenekt-1.11.1.apk`
+  4f7f588b6d9ccda4dff766d45f215871fe584d659766fd00eba98c4fa5e58da5, `Koenekt-1.11.1.aab`
+  966a5b84c945118fda0932ffc2fe5304b37a2d196a10bd0928bb12906f045ffa (also in the main checkout's `dist/1.11.1/`, where the
+  website deploy looks). F-Droid `tools/fdroid_repo.py publish --push` (live index shows 1.11.1). Drive `My Drive/Koenekt
+  Android/Koenekt-1.11.1.apk` (same hash). GitHub Pages serves the new delete-account and privacy wording.
+  **Website NOT deployed:** SSH from Claude is refused (key), and `C:\Projects\koenekt-website` holds another session's
+  uncommitted pages (a cameras help page, a CCTV price, downloads text) that `deploy.ps1` would publish too: William decides
+  and runs it. The live site still serves 1.11.0 (ad4b90fd...). **Google Play NOT uploaded:** William's Chrome is signed in
+  to his Gmail only, not the developer account (william@koenekt.co.za, KoenektApps); upload `Koenekt-1.11.1.aab` with the
+  `changelogs/21.txt` notes once he has signed in. The release build was not run on a phone or the emulator; the debug
+  build of the same code was (below).
 - **Team stuck / "the app is stuck":** an answer that came in after Team was closed drew Team over the tab showing. Every
   over-the-tabs screen (Team, Join, Add employee, Edit details, Password) now starts `show()` with `if (a.gone(this)) return;`.
   Also: slips and reports wait up to 20 s a try for a shop PC (slips retry 40 times) on the same 4 threads as Team and the
@@ -43,8 +57,6 @@ not said to release.** From William's screen recording of 1.11.0 with spoken not
   MEGAFRESH read offline since 17:30 with its PC up on the VPN: the relay had not heard Reporter's Link agent on that PC
   (PC on ≠ agent polling; the agent backs off up to 5 minutes after failures). History showed stock value −R 58 471 102 in
   the recording: not looked into.
-- To release (William's word needed): merge `fix/1.11.1` to `main`, `clean assembleRelease bundleRelease`, GitHub, F-Droid,
-  Drive, website downloads (deploy.ps1), Play; publish `docs/`.
 
 Earlier: **25 November 2026 (night), Claude (Windows PC) — RELEASED 1.11.0 (20) at William's word ("now release the
 android app and deploy the website"): four tabs, till slips, slips-only logins.** `feat/four-tabs` is merged into `main`
