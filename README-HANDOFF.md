@@ -1,8 +1,8 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
 Last updated: **16 December 2026 (evening), Claude (Windows PC) — 1.11.1 (21) RELEASED at William's word ("release") to
-GitHub, F-Droid and Google Drive; the privacy and delete-account pages are live. NOT YET: the website download and Google
-Play (both wait for William, see "Release state").** Fixes from William's screen recording of 1.11.0 with spoken notes
+GitHub, F-Droid and Google Drive; the privacy and delete-account pages are live. Google Play: sent for review on 17 Dec.
+NOT YET: the website download (waits for William, see "Release state").** Fixes from William's screen recording of 1.11.0 with spoken notes
 ("we have bugs brother", 16 Dec 18:05); built on `fix/1.11.1` (worktree `C:/Projects/koenekt-android-layout`), which IS
 `main` now (`62d8a48`, fast-forward push; the main checkout's local `main` is still behind, as before).
 - **Release state:** `clean assembleRelease bundleRelease lintDebug` (lint no issues), PolicyChecks 127, StoreChecks 61,
@@ -13,9 +13,10 @@ Play (both wait for William, see "Release state").** Fixes from William's screen
   Android/Koenekt-1.11.1.apk` (same hash). GitHub Pages serves the new delete-account and privacy wording.
   **Website NOT deployed:** SSH from Claude is refused (key), and `C:\Projects\koenekt-website` holds another session's
   uncommitted pages (a cameras help page, a CCTV price, downloads text) that `deploy.ps1` would publish too: William decides
-  and runs it. The live site still serves 1.11.0 (ad4b90fd...). **Google Play NOT uploaded:** William's Chrome is signed in
-  to his Gmail only, not the developer account (william@koenekt.co.za, KoenektApps); upload `Koenekt-1.11.1.aab` with the
-  `changelogs/21.txt` notes once he has signed in. The release build was not run on a phone or the emulator; the debug
+  and runs it. The live site still serves 1.11.0 (ad4b90fd...). **Google Play (17 Dec):** William signed in to the developer
+  account; production release `21 (1.11.1)` created from `Koenekt-1.11.1.aab` with the `changelogs/21.txt` notes, full
+  rollout, sent for review (Publishing overview showed "Changes in review" with Google's quick checks still running;
+  managed publishing is off, so it goes live when approved). Only warning: no deobfuscation file. Approval not yet seen. The release build was not run on a phone or the emulator; the debug
   build of the same code was (below).
 - **Team stuck / "the app is stuck":** an answer that came in after Team was closed drew Team over the tab showing. Every
   over-the-tabs screen (Team, Join, Add employee, Edit details, Password) now starts `show()` with `if (a.gone(this)) return;`.
