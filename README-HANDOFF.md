@@ -49,6 +49,16 @@ the app works against today's relay.
   empties what was typed (`onConfigurationChanged` → `applyAppearance` → `loginScreen`; there since 1.8.0).
 - **Not checked:** a real phone; the release build; a slips-only login and the "session ended" notice on screen (the
   rig has neither); People/Staff screens (need a People console).
+- **Release build made (20 Dec, evening), NOT PUBLISHED:** HQ relayed William's words "release 1.12.0". A relayed OK
+  is not William's own word in this chat, so Claude did the local part and asked William here to confirm the
+  publishing. `clean assembleRelease bundleRelease lintDebug` on `fix/ui-review-dec20` (lint no issues), PolicyChecks
+  131, StoreChecks 61, ExportChecks 25, upload certificate 3E:3A:09... as before, versionCode 22.
+  `dist/1.12.0/Koenekt-1.12.0.apk` 6e3bd087f9a1a4692b548ec1a33f4a935340d2e7c65f25a67e6929d62ab1de35,
+  `Koenekt-1.12.0.aab` 4427b62881bb4e07fb47fd45446147c039e8270a4270ba69892573a2b443064f. The release APK was run on the
+  emulator: it starts, the sign-in page draws in light and dark, an empty sign-in is refused, Join and About (shows
+  1.12.0) open, no crash in logcat. NOT done on the release build: sign in, Slips tab, Team: a release build only talks
+  to the real services and Claude has no login for them and must not use William's (the debug build of the same code,
+  no minify, did all three against the demo relay).
 - **To release (only with William's OK):** merge to `main`, then the usual `clean assembleRelease bundleRelease`,
   GitHub, F-Droid, Drive, Play and the website; `fastlane/…/changelogs/22.txt` is written.
 
