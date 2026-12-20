@@ -1,7 +1,24 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
-Last updated: **20 December 2026, Claude (Windows PC): 1.12.0 (22) is BUILT AS DEBUG ONLY on branch
-`fix/ui-review-dec20` (main checkout `C:\Projects\koenekt-android`, off `main` a2c9081), pushed, NOT RELEASED anywhere.**
+Last updated: **20 December 2026 (night), Claude (Windows PC): 1.12.0 (22) RELEASED at William's own word in this chat
+("release 1.12.0", "And go play store too") to GitHub `main`, F-Droid and Google Drive, and SENT TO GOOGLE PLAY for
+review. NOT YET: the website download (waits for William, as with 1.11.1).**
+- **Where it went:** GitHub `main` = 629e9f3 (fast-forward of `fix/ui-review-dec20`). F-Droid `tools/fdroid_repo.py
+  publish --push` (koenekt-fdroid 51e1328; live index shows 1.12.0 (22), hash 6e3bd087...). Drive `My Drive/Koenekt
+  Android/Koenekt-1.12.0.apk` (same hash). Google Play: account william@koenekt.co.za (William: use this one, not the
+  Gmail one), developer KoenektApps, production release "22 (1.12.0)", full rollout, en-US notes from changelog 22,
+  one warning only (no deobfuscation file, as always); "Send changes for review" pressed, Publishing overview shows
+  "Changes in review". Managed publishing is off, so it goes live by itself once Google approves. Play showed 1.11.1
+  (21) live, last published 17 Dec.
+- **Hashes:** `dist/1.12.0/Koenekt-1.12.0.apk` 6e3bd087f9a1a4692b548ec1a33f4a935340d2e7c65f25a67e6929d62ab1de35,
+  `Koenekt-1.12.0.aab` 4427b62881bb4e07fb47fd45446147c039e8270a4270ba69892573a2b443064f.
+- **Website (William):** koenekt.co.za still serves 1.11.0. `C:\Projects\koenekt-website` holds another session's
+  unpublished pages; William decides on those, then runs `deploy.ps1` there (copies `dist/1.12.0/Koenekt-1.12.0.apk`
+  to `/downloads/files/Koenekt.apk`).
+- **Not checked:** the release build signed in on a real phone (Slips tab, Team); the Play review outcome.
+
+The work itself, as written before the release: **1.12.0 (22) on branch
+`fix/ui-review-dec20` (main checkout `C:\Projects\koenekt-android`, off `main` a2c9081).**
 HQ brief of 20 Dec on William's word "Send all fixes": ten points from a design review of the 16 Dec emulator
 screenshots, plus William's bug of the same day ("the team button…", below). No server, API or file-format change;
 the app works against today's relay.
