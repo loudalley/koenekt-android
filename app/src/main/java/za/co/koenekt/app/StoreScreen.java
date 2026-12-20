@@ -42,7 +42,7 @@ final class StoreScreen {
         JSONObject store = s.store(id);
         if (store == null) { s.back(); return; }
         Figures f = s.figures(store);
-        a.setBar(f.name, true, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", s::refreshNow));
+        a.setBar(f.name, true, Ui.barButton(a, R.drawable.ic_refresh, "Refresh", "Refresh", s::refreshNow));
         a.onBack(s::back);
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         String st = s.state.getOrDefault(id, "asking");
@@ -173,7 +173,7 @@ final class StoreScreen {
 
     /** One till's own page: tiles, who is on it, then Today and Items for that till alone. */
     private void tillPage(LinearLayout page, Figures store, JSONObject r, JSONObject t) {
-        a.setBar(tillTitle(t), true, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", s::refreshNow));
+        a.setBar(tillTitle(t), true, Ui.barButton(a, R.drawable.ic_refresh, "Refresh", "Refresh", s::refreshNow));
         a.onBack(() -> { tillNo = -1; lastTill = null; section = 2; render(); });
         JSONObject d = t.optJSONObject("detail");
         Figures f = new Figures(); f.name = store.name + " · " + tillTitle(t); f.asOf = store.asOf;

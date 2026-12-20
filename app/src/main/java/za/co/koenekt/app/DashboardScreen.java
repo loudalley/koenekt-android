@@ -72,10 +72,7 @@ final class DashboardScreen {
     }
 
     void render() {
-        a.setBar("Stores", false,
-                Ui.iconButton(a, R.drawable.ic_compare, "Compare stores", () -> s.openSection("compare")),
-                Ui.iconButton(a, R.drawable.ic_tune, edit ? "Done customising" : "Customise History", () -> { edit = !edit; note = ""; render(); }),
-                Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", () -> { s.past.forget(); s.refreshNow(); }));
+        s.bar(() -> s.openSection("compare"), edit ? "Done" : "Customise", () -> { edit = !edit; note = ""; render(); }, () -> { s.past.forget(); s.refreshNow(); });
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         if (!s.ready(page)) return;
         if (!s.past.layoutLoaded || s.past.groups == null) {
@@ -98,18 +95,25 @@ final class DashboardScreen {
         if (!s.past.historyError.isEmpty()) { page.addView(Ui.notice(a, s.past.historyError, true)); Ui.gap(page, 12); }
         if (!note.isEmpty()) { page.addView(Ui.text(a, note, 13.5f, Ui.MUTED)); Ui.gap(page, 8); }
         if (edit || s.past.dirty) layoutButtons(page);
-        int missing = 0;
-        for (JSONObject st : s.stores) if (s.past.history == null || !s.past.history.latest.containsKey(st.optString("store"))) missing++;
-        if (missing > 0 && s.past.history != null) {
-            page.addView(Ui.notice(a, (missing == s.stores.size() ? "No past days have arrived yet." : missing + " of " + s.stores.size() + " stores have sent no past days yet.")
-                    + " A store sends its daily totals once Koenekt Reporter on its PC is 1.9.106 or later; the first time it sends up to two years.", false));
-            Ui.gap(page, 12);
+        List<String> chosen = s.scopeIds();   // the stores this page is about: all of them, a type or one store
+        int missing = 0, of = 0;
+        for (JSONObject st : s.stores) {
+            if (chosen != null && !chosen.contains(st.optString("store"))) continue;
+            of++; if (s.past.history == null || !s.past.history.latest.containsKey(st.optString("store"))) missing++;
+        }
+        if (missing > 0 && s.past.history != null) {   // nothing is wrong and the owner has nothing to do: a plain card, not a warning
+            LinearLayout none = Ui.card(a);
+            none.addView(Ui.title(a, missing == of ? "No history yet" : missing + " of " + of + " stores have no history yet", 16)); Ui.gap(none, 6);
+            none.addView(Ui.text(a, (of == 1 ? "History starts once this shop's PC is updated." : "History starts once each shop's PC is updated.")
+                    + " Koenekt does this for you.", 14, Ui.MUTED));
+            page.addView(none); Ui.gap(page, 12);
         }
         JSONArray tiles = L.optJSONArray("tiles");
         LinearLayout pair = null;
-        int shown = 0;
+        int shown = 0, blanks = 0;
         if (tiles != null) for (int i = 0; i < tiles.length(); i++) {
             JSONObject t = tiles.optJSONObject(i); if (t == null || !usable(t)) continue;
+            if (!edit && blank(t)) { blanks++; continue; }
             boolean small = t.optString("size", t.optString("kind").equals("kpi") ? "s" : "m").equals("s") && !edit;
             LinearLayout box = tile(t, i);
             if (small) {
@@ -124,8 +128,16 @@ final class DashboardScreen {
             shown++;
         }
         if (pair != null) pair.addView(new android.view.View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        if (shown == 0) page.addView(s.message("This dashboard has no tiles. Customise it to add one, or reset the layout."));
+        if (shown == 0 && blanks == 0) page.addView(s.message("This dashboard has no tiles. Customise it to add one, or reset the layout."));
         if (edit) { Ui.gap(page, 6); page.addView(Ui.secondary(a, "Add a tile", this::addTile), Ui.fill(a, -1)); }
+    }
+
+    /** A figure tile with nothing in its period yet: left out (while not customising) instead of drawn as a dash. */
+    private boolean blank(JSONObject t) {
+        if (!t.optString("kind").equals("kpi")) return false;
+        String[] p = period(t); List<String> only = s.scopeIds();
+        Agg now = HistoryMath.agg(today() ? s.past.withToday() : s.past.history(), only != null ? only : s.past.scopeIds(t.optJSONObject("scope")), p[0], p[1], s.owner());
+        return now == null || Double.isNaN(now.value(Metric.of(t.optString("metric"))));
     }
 
     private void layoutButtons(LinearLayout page) {
@@ -341,13 +353,10 @@ final class DashboardScreen {
         Ui.choose(a, title, names, sel, w -> picked.accept(opts[w][0]));
     }
 
-    /** A row of filter chips that scrolls sideways. */
+    /** A row of filter chips; it wraps onto the next line when they do not fit. */
     final class HorizontalChips {
-        private final LinearLayout row;
-        HorizontalChips(LinearLayout parent) {
-            android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(a); scroll.setHorizontalScrollBarEnabled(false);
-            row = Ui.row(a); scroll.addView(row); parent.addView(scroll); Ui.gap(parent, 12);
-        }
+        private final android.view.ViewGroup row;
+        HorizontalChips(LinearLayout parent) { row = Ui.chips(a); parent.addView(row); Ui.gap(parent, 12); }
         void add(String label, Runnable action) { s.addChip(row, label, action); }
     }
 }

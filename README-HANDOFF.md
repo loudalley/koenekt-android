@@ -1,6 +1,58 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
-Last updated: **16 December 2026 (evening), Claude (Windows PC) — 1.11.1 (21) RELEASED at William's word ("release") to
+Last updated: **20 December 2026, Claude (Windows PC): 1.12.0 (22) is BUILT AS DEBUG ONLY on branch
+`fix/ui-review-dec20` (main checkout `C:\Projects\koenekt-android`, off `main` a2c9081), pushed, NOT RELEASED anywhere.**
+HQ brief of 20 Dec on William's word "Send all fixes": ten points from a design review of the 16 Dec emulator
+screenshots, plus William's bug of the same day ("the team button…", below). No server, API or file-format change;
+the app works against today's relay.
+- **Team bug (William, 20 Dec: "the team button fucks out the app"), FOUND AND FIXED:** when `/api/team` failed
+  (no signal, a relay error, anything but 401), `failed()` drew the page, and drawing asked again: an endless loop.
+  Measured on the emulator with a stand-in relay answering 500: **1.11.1 asked 113 times in 8 s** and the screen could
+  not be read or used; 1.12.0 asks once and shows the reason with a "Try again" button. The loop is as old as Team
+  (1.9.0). No crash was seen in logcat (working, slow and failing relay), so if William's phone really closes the app,
+  HQ must ask him for the version in More, which login, and a recording. Fix: `AppPolicy.loadNow` (PolicyChecks +4),
+  `TeamFlow.reload()`; an answer without a list counts as an empty team. Shots in `team-bug/`.
+- **Checks:** `assembleDebug lintDebug` (lint "No issues found"), PolicyChecks 131, StoreChecks 61, ExportChecks 25.
+  Screenshots before (1.11.1) and after, light + dark + a 360x640 dp small phone, on the `koenekt-test` emulator with
+  made-up shops: `dist/screens/ui-review-dec20/` (git-ignored; `before-1.11.1/`, `after-1.12.0/`, each with
+  `SHEET-light.png`, `SHEET-dark.png`, `SHEET-light-small.png`). Taken with the skill
+  `koenekt-android-screens` and `--steps` (the walk is `steps-1.12.0.txt` in that folder); the skill's own
+  `screens.txt` still taps a "Slips" section under Stores and must be updated by its owner, HQ.
+- **1 Filter rows wrap** (`Ui.chips`, a small wrapping ViewGroup) in Now, Slips, History, Compare, Reports, tile tools
+  and Staff; no chip is off-screen and nothing scrolls sideways.
+- **2 Slip rows** already had the amount and "kind · till · detail" from the real relay rows; the review saw the
+  screenshot rig's made-up rows, which had no such fields. The amount is now ink, not grey. **There is no cashier in the
+  relay's slip list** (`{id, till, till_name, rcpt, kind, value, when, detail, found}`); adding one is a
+  CONTRACT-CHANGE (Reporter `linkslips.py` + the relay + the website portal), not done.
+- **3 Store rows:** "118 sales · basket R 296 · GP 22.0%" (whole-rand basket; tills named only when one was not read:
+  "1 of 2 tills read · …"); on a 360 dp phone the line takes two lines, broken at a dot, never cut.
+- **4 Slips is a bottom tab** (`TAB_SLIPS`, `ic_receipt`): Today · Stores · Slips · (Staff) · More. Stores keeps Now ·
+  History · Reports. `StoresScreen.show(boolean slipsTab)`; both tabs are the one StoresScreen, so the chosen store
+  carries over. A slips-only login gets Today · Slips · More. "Find a slip" on Today opens the tab.
+- **5 History with no past days:** a plain card "No history yet / History starts once this shop's PC is updated.
+  Koenekt does this for you." (counts only the stores in scope), and figure tiles with nothing in their period are
+  left out instead of showing "—" (they show while customising).
+- **6 Top bar:** `Ui.barButton` (icon + name). Now, History and Reports all show Compare · Customise · Refresh in the
+  same places (`StoresScreen.bar`); Customise is dimmed on Reports, Compare on Reports opens the period compare and
+  Back returns to Reports. Slips, Compare and a store's page: a named Refresh. NOT changed: Staff, Team, Reporter
+  updates and web pages keep icon-only buttons (with accessibility labels).
+- **7 Light/Dark/System switch:** the chosen cell is ink text with the lime bar under it, like the section switch; no
+  filled block.
+- **8 Reports:** under the Run button, "Recent reports" lists what was run since the app was opened (in memory only,
+  as answers always were); a tap puts the choices back and shows it with PDF/Excel/CSV.
+- **9 Small:** Today greets by People `display_name` only when it is not the login name, else just "Good evening";
+  the reason the sign-in page is showing ("Your My stores session ended…") is a calm notice, not the error colour;
+  the sign-in page is 44 dp shorter so the Workspace and About lines are on screen.
+- **10 Checked, no bug:** Today R 269 461 at 18:35 and Now R 142 599 at 18:36 are the rig's figures, which are random
+  per shop per minute (recomputed from the rig's seed: 18:35 = 269 461, 18:36 = 142 599).
+- **Found on the way, not fixed:** on the sign-in page a rotation or the phone switching light/dark redraws the page and
+  empties what was typed (`onConfigurationChanged` → `applyAppearance` → `loginScreen`; there since 1.8.0).
+- **Not checked:** a real phone; the release build; a slips-only login and the "session ended" notice on screen (the
+  rig has neither); People/Staff screens (need a People console).
+- **To release (only with William's OK):** merge to `main`, then the usual `clean assembleRelease bundleRelease`,
+  GitHub, F-Droid, Drive, Play and the website; `fastlane/…/changelogs/22.txt` is written.
+
+Previous update: **16 December 2026 (evening), Claude (Windows PC) — 1.11.1 (21) RELEASED at William's word ("release") to
 GitHub, F-Droid and Google Drive; the privacy and delete-account pages are live. Google Play: sent for review on 17 Dec.
 NOT YET: the website download (waits for William, see "Release state").** Fixes from William's screen recording of 1.11.0 with spoken notes
 ("we have bugs brother", 16 Dec 18:05); built on `fix/1.11.1` (worktree `C:/Projects/koenekt-android-layout`), which IS

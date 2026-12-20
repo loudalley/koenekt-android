@@ -40,14 +40,17 @@ final class TeamFlow implements MainActivity.Flow {
     @Override public void show() {
         if (a.gone(this)) return;   // closed while an answer was on its way
         if (shown != null) { codeScreen(); return; }
-        if (team == null && !loading) load();
+        if (AppPolicy.loadNow(team != null, loading, !error.isEmpty())) load();
         listScreen();
     }
+    /** Asks for the team again: after a change, or when the owner taps Refresh or Try again. */
+    private void reload() { team = null; error = ""; show(); }
 
     private void load() {
         loading = true; error = "";
         a.linkRequest("GET", "/api/team", null, data -> {
             team = data.optJSONArray("team"); you = data.optString("you");
+            if (team == null) team = new JSONArray();   // an answer without a list is an empty team, not "ask again"
             a.linkRequest("GET", "/api/invites", null, more -> {
                 invites = more.optJSONArray("invites"); loading = false; show();
             }, this::failed);
@@ -56,7 +59,7 @@ final class TeamFlow implements MainActivity.Flow {
     private void failed(String message) { loading = false; error = message; show(); }
 
     private void listScreen() {
-        a.setBar("Team", true, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", () -> { team = null; show(); }));
+        a.setBar("Team", true, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", this::reload));
         a.onBack(() -> a.leaveFlow(MainActivity.TAB_ACCOUNT));
         LinearLayout page = a.page();
         page.addView(Ui.text(a, "People with a My stores login for your stores. Staff see sales, not gross profit. A slips-only login sees the till slips of the stores you choose and nothing else.", 15, Ui.MUTED));
@@ -64,7 +67,11 @@ final class TeamFlow implements MainActivity.Flow {
         page.addView(Ui.primary(a, "Invite someone", this::invite), Ui.fill(a, 54));
         Ui.gap(page, 24);
         if (!error.isEmpty()) { page.addView(Ui.notice(a, error, true)); Ui.gap(page, 16); }
-        if (loading || team == null) { if (error.isEmpty()) page.addView(Ui.loading(a)); return; }
+        if (loading || team == null) {
+            // William, 20 Dec 2026 ("the team button…"): a failure used to ask again at once, for as long as it lasted
+            if (error.isEmpty()) page.addView(Ui.loading(a)); else page.addView(Ui.secondary(a, "Try again", this::reload), Ui.fill(a, 52));
+            return;
+        }
 
         page.addView(Ui.label(a, "Logins")); Ui.gap(page, 8);
         LinearLayout card = list();
@@ -168,7 +175,7 @@ final class TeamFlow implements MainActivity.Flow {
             a.linkRequest("POST", "/api/invites", body, data -> {
                 shown = data; shownTitle = "slips".equals(role) ? "Slips-only invite" : "Invite staff";
                 shownFor = label;
-                team = null; show();
+                reload();
             }, message -> a.toast(message));
         } catch (Exception e) { a.toast("Could not make the invite."); }
     }
@@ -189,7 +196,7 @@ final class TeamFlow implements MainActivity.Flow {
                 .setPositiveButton("Sign out", (d, w) -> {
                     try {
                         a.linkRequest("POST", "/api/team/signout", new JSONObject().put("username", name), data -> {
-                            a.toast(name + " is signed out everywhere."); team = null; show();
+                            a.toast(name + " is signed out everywhere."); reload();
                         }, message -> a.toast(message));
                     } catch (Exception e) { a.toast("Could not sign them out."); }
                 }).setNegativeButton("Cancel", null).show();
@@ -213,7 +220,7 @@ final class TeamFlow implements MainActivity.Flow {
                 .setPositiveButton("Remove", (d, w) -> {
                     try {
                         a.linkRequest("POST", "/api/team/remove", new JSONObject().put("username", name), data -> {
-                            a.toast(name + " is removed."); team = null; show();
+                            a.toast(name + " is removed."); reload();
                         }, message -> a.toast(message));
                     } catch (Exception e) { a.toast("Could not remove the login."); }
                 }).setNegativeButton("Cancel", null).show();
@@ -224,7 +231,7 @@ final class TeamFlow implements MainActivity.Flow {
                 .setPositiveButton("Revoke", (d, w) -> {
                     try {
                         a.linkRequest("POST", "/api/invites/revoke", new JSONObject().put("id", id), data -> {
-                            team = null; show();
+                            reload();
                         }, message -> a.toast(message));
                     } catch (Exception e) { a.toast("Could not revoke the invite."); }
                 }).setNegativeButton("Cancel", null).show();
@@ -233,7 +240,7 @@ final class TeamFlow implements MainActivity.Flow {
     /** The code just made: QR (always black on white), the code to type, Share and Done. */
     private void codeScreen() {
         a.setBar(shownTitle, true);
-        Runnable done = () -> { shown = null; team = null; show(); };
+        Runnable done = () -> { shown = null; reload(); };
         a.onBack(done);
         LinearLayout page = a.page();
         boolean reset = shownTitle.startsWith("Reset");

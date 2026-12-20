@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Stores → Slips: find a till slip and send it on (William, 25 Nov 2026).
+ * The Slips tab (a section of Stores until 1.12.0): find a till slip and send it on (William, 25 Nov 2026).
  *
  * The list is one store's slips for one day, newest first, 100 at a time, optionally one till and a search (receipt
  * number, a name, an amount, an item: the shop PC searches the printed words). A slip opens drawn as the till
@@ -116,14 +116,13 @@ final class SlipsScreen {
         }
         if (open != null) { renderSlip(); return; }
         if (built != null && builtVersion == version && built.isAttachedToWindow()) return;
-        a.setBar("Stores", false, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", () -> ask(0)));
+        a.setBar("Slips", false, Ui.barButton(a, R.drawable.ic_refresh, "Refresh", "Refresh", () -> ask(0)));
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         built = (View) page.getParent(); builtVersion = version;
         if (!s.ready(page)) { builtVersion = -1; return; }   // the store list is still coming: draw again when it is in
         if (s.store(store) == null) store = firstStore();
 
-        HorizontalScrollView scroll = new HorizontalScrollView(a); scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = Ui.row(a); scroll.addView(chips); page.addView(scroll); Ui.gap(page, 12);
+        android.view.ViewGroup chips = Ui.chips(a); page.addView(chips); Ui.gap(page, 12);
         JSONObject st = s.store(store);
         s.addChip(chips, st == null ? "Store" : st.optString("name", "Store"), this::pickStore);
         s.addChip(chips, dayLabel(), this::pickDay);
@@ -194,6 +193,8 @@ final class SlipsScreen {
             if (i > 0) card.addView(Ui.divider(a, 16));
             TextView time = Ui.text(a, StoreMath.clock(r.optString("when")), 13, Ui.MUTED); time.setTypeface(Ui.MONO);
             LinearLayout row = Ui.listRow(a, time, "Receipt " + r.optString("rcpt"), sub(r), amount(r), () -> openSlip(r));
+            TextView amount = row.findViewById(android.R.id.text2);   // the amount is what a slip is found by: ink, not grey
+            if (amount != null) amount.setTextColor(Ui.INK);
             card.addView(row);
         }
         page.addView(card);

@@ -73,10 +73,10 @@ import java.util.function.Consumer;
 
 /** Native navigation, sign-in and everyday screens; the remaining product workflows run in a restricted WebView. */
 public final class MainActivity extends Activity {
-    // Four bottom tabs: Today (TAB_HOME), Stores, Staff (two screens: Who's in = TAB_LIVE, Everyone = TAB_PEOPLE) and
-    // More (TAB_ACCOUNT). Reporter updates (TAB_UPDATES) opens from Today or More, not the bottom bar.
+    // Bottom tabs: Today (TAB_HOME), Stores, Slips, Staff (two screens: Who's in = TAB_LIVE, Everyone = TAB_PEOPLE) and
+    // More (TAB_ACCOUNT); a login sees the ones it may use (five at most). Stores and Slips are both StoresScreen. Reporter updates (TAB_UPDATES) opens from Today or More, not the bottom bar.
     static final int TAB_HOME = 0, TAB_PEOPLE = 1, TAB_LIVE = 2, TAB_ACCOUNT = 3, TAB_UPDATES = 4;
-    static final int TAB_STORES = 5;
+    static final int TAB_STORES = 5, TAB_SLIPS = 6;
     private static final int PICK_FILE = 20, SAVE_FILE = 21, DEVICE_UNLOCK = 22, CONFIRM_DEVICE = 23, MAX_EXPORT = 20 * 1024 * 1024;
     /** Preference (this phone only; backups are off): More → Allow screenshots on this phone. */
     private static final String ALLOW_SCREENSHOTS = "allow_screenshots", APPEARANCE = "appearance";
@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
     private String linkToken = "", linkUser = "", linkRole = "";
     private StoresScreen storesScreen;
     private final Set<String> caps = new HashSet<>();
-    private String workspace = AppPolicy.DEFAULT_WORKSPACE, displayName = "", role = "", roleLabel = "";
+    private String workspace = AppPolicy.DEFAULT_WORKSPACE, displayName = "", greetName = "", role = "", roleLabel = "";
     private String notice = "", currentTitle = "Koenekt", exportNonce = "";
     private boolean operator = false, peopleSession = false, inWeb = false, busy = false;
     private boolean mustChangePassword;   // after an administrator's password reset
@@ -211,12 +211,15 @@ public final class MainActivity extends Activity {
         if (which == TAB_PEOPLE) return peopleSession && caps.contains("people_read");
         if (which == TAB_LIVE) return peopleSession && caps.contains("dashboard");
         if (which == TAB_UPDATES) return operator;
-        if (which == TAB_STORES) return !linkToken.isEmpty();
+        if (which == TAB_STORES || which == TAB_SLIPS) return !linkToken.isEmpty();
         return true;
     }
     /** Any of the three services: People, management (licence site) or My stores. */
     private boolean signedIn() { return peopleSession || operator || !linkToken.isEmpty(); }
-    boolean showingStores() { return tab == TAB_STORES && !locked && !inWeb && flow == null && storesScreen != null; }
+    /** A slips-only login has the Slips tab and no Stores tab. */
+    private boolean slipsOnly() { return storesScreen != null ? storesScreen.slipsOnly() : "slips".equals(linkRole); }
+    /** The Stores tab or the Slips tab: both are drawn by StoresScreen. */
+    boolean showingStores() { return (tab == TAB_STORES || tab == TAB_SLIPS) && !locked && !inWeb && flow == null && storesScreen != null; }
     private boolean todayOnScreen() { return tab == TAB_HOME && !locked && !inWeb && flow == null && signedIn(); }
     boolean showingToday() { return todayOnScreen() && storesScreen != null; }
     private boolean hasStaff() { return hasTab(TAB_LIVE) || hasTab(TAB_PEOPLE); }
@@ -234,12 +237,12 @@ public final class MainActivity extends Activity {
         nav.setVisibility(visible ? View.VISIBLE : View.GONE); navLine.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (!visible) return;
         nav.removeAllViews();
-        int[] tabs = {TAB_HOME, TAB_STORES, TAB_LIVE, TAB_ACCOUNT};
-        int[] icons = {R.drawable.ic_home, R.drawable.ic_store, R.drawable.ic_people, R.drawable.ic_menu};
-        String[] names = {"Today", "Stores", "Staff", "More"};
+        int[] tabs = {TAB_HOME, TAB_STORES, TAB_SLIPS, TAB_LIVE, TAB_ACCOUNT};
+        int[] icons = {R.drawable.ic_home, R.drawable.ic_store, R.drawable.ic_receipt, R.drawable.ic_people, R.drawable.ic_menu};
+        String[] names = {"Today", "Stores", "Slips", "Staff", "More"};
         for (int i = 0; i < tabs.length; i++) {
             final boolean staff = tabs[i] == TAB_LIVE;
-            if (staff ? !hasStaff() : !hasTab(tabs[i])) continue;
+            if (staff ? !hasStaff() : !hasTab(tabs[i]) || tabs[i] == TAB_STORES && slipsOnly()) continue;
             boolean selected = staff ? tab == TAB_LIVE || tab == TAB_PEOPLE : tabs[i] == tab;
             // The site's look: a 2dp accent bar over the selected tab, mono capitals underneath.
             LinearLayout cell = Ui.column(this); cell.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -263,9 +266,10 @@ public final class MainActivity extends Activity {
         if (!signedIn()) { loginScreen(notice); return; }
         if (peopleSession && mustChangePassword) { startPasswordChange(true); return; }
         if (!hasTab(which)) which = TAB_HOME;
+        if (which == TAB_STORES && slipsOnly()) which = TAB_SLIPS;
         leaveWeb(); flow = null; tab = which;
         if (which == TAB_LIVE || which == TAB_PEOPLE) staffTab = which;
-        if (which == TAB_STORES) { if (storesScreen == null) storesScreen = new StoresScreen(this); showNav(true); storesScreen.show(); }
+        if (which == TAB_STORES || which == TAB_SLIPS) { if (storesScreen == null) storesScreen = new StoresScreen(this); showNav(true); storesScreen.show(which == TAB_SLIPS); }
         else if (which == TAB_PEOPLE) { if (peopleScreen == null) peopleScreen = new PeopleScreen(this); showNav(true); peopleScreen.show(); }
         else if (which == TAB_LIVE) { if (liveScreen == null) liveScreen = new LiveScreen(this); showNav(true); liveScreen.show(); }
         else if (which == TAB_UPDATES) { if (updatesScreen == null) updatesScreen = new UpdatesScreen(this); showNav(false); updatesScreen.show(); }
@@ -611,13 +615,15 @@ public final class MainActivity extends Activity {
 
     private void loginScreen(String message) {
         leaveWeb(); flow = null; currentTitle = "Koenekt"; setBar(null, false); showNav(false);
-        LinearLayout page = page(); page.setPadding(dp(24), dp(44), dp(24), dp(28));
+        LinearLayout page = page(); page.setPadding(dp(24), dp(24), dp(24), dp(20));
         ((View) page.getParent()).setBackgroundColor(Ui.BG);
         ImageView logo = new ImageView(this); logo.setImageResource(Ui.logo()); logo.setAdjustViewBounds(true);
         logo.setContentDescription("Koenekt"); page.addView(logo, new LinearLayout.LayoutParams(dp(150), -2));
-        Ui.gap(page, 44); page.addView(Ui.title(this, "Sign in", 32)); Ui.gap(page, 8);
+        Ui.gap(page, 28); page.addView(Ui.title(this, "Sign in", 32)); Ui.gap(page, 8);
         page.addView(Ui.text(this, "Use your Koenekt account. You'll see the companies and tools your account allows.", 16, Ui.MUTED));
-        Ui.gap(page, 28);
+        Ui.gap(page, 20);
+        // "Your session ended. Sign in again" says why this page is showing; it is not a mistake, so not in the error colour.
+        if (!message.isEmpty()) { page.addView(Ui.notice(this, message, false)); Ui.gap(page, 16); }
         EditText user = Ui.field(page, "Username", "Your username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText pw = Ui.field(page, "Password", "Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         // Only the master login needs an authenticator code, so the field appears just for it.
@@ -631,7 +637,7 @@ public final class MainActivity extends Activity {
                 codeBox.setVisibility(s.toString().trim().equalsIgnoreCase("master") ? View.VISIBLE : View.GONE);
             }
         });
-        TextView error = Ui.text(this, message, 14, Ui.DANGER); page.addView(error); Ui.gap(page, 12);
+        TextView error = Ui.text(this, "", 14, Ui.DANGER); page.addView(error); Ui.gap(page, 8);
         TextView signIn = Ui.primary(this, getString(R.string.sign_in), () -> {});
         page.addView(signIn, Ui.fill(this, 54));
         signIn.setOnClickListener(v -> {
@@ -646,9 +652,8 @@ public final class MainActivity extends Activity {
         });
         Ui.gap(page, 8);
         page.addView(Ui.secondary(this, "Join My stores with a code", () -> startJoin(null)), Ui.fill(this, 52));
-        Ui.gap(page, 24);
+        Ui.gap(page, 16);
         page.addView(Ui.text(this, "After signing in, open the app with your fingerprint or phone PIN. Your password is never stored on this phone.", 13.5f, Ui.MUTED));
-        Ui.gap(page, 4);
         String where = "Workspace: " + Uri.parse(workspace).getHost() + " · Change";
         TextView place = Ui.quiet(this, where, this::chooseWorkspace); place.setPadding(0, 0, 0, 0); place.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         page.addView(place, new LinearLayout.LayoutParams(-2, dp(48)));
@@ -681,6 +686,9 @@ public final class MainActivity extends Activity {
         mustChangePassword = person != null && person.optBoolean("must_change_password");
         boolean storesOnly = person == null && !operator && !linkToken.isEmpty();
         displayName = person != null ? person.optString("display_name", person.optString("username")) : storesOnly ? linkUser : "Koenekt management";
+        // Today greets by a real name only: a login name ("demo.owner") is not one, and a store login has no other.
+        String given = person == null ? "" : person.optString("display_name").trim();
+        greetName = given.isEmpty() || given.equalsIgnoreCase(person.optString("username")) ? "" : given.split("\\s+")[0];
         roleLabel = person != null ? person.optString("role_label", role) : storesOnly
                 ? ("owner".equals(linkRole) ? "My stores · owner" : "slips".equals(linkRole) ? "My stores · slips only" : "My stores · staff") : "Licences, customers and Reporter updates";
         if (person != null) {
@@ -716,8 +724,7 @@ public final class MainActivity extends Activity {
         Ui.gap(page, 24);
         page.addView(Ui.label(this, new java.text.SimpleDateFormat("EEEE d MMMM", Locale.ENGLISH).format(new java.util.Date())));
         Ui.gap(page, 6);
-        String first = displayName.trim().isEmpty() ? "" : displayName.trim().split("\\s+")[0];
-        page.addView(Ui.title(this, greeting() + (first.isEmpty() ? "" : ", " + first), 30)); Ui.gap(page, 20);
+        page.addView(Ui.title(this, greeting() + (greetName.isEmpty() ? "" : ", " + greetName), 30)); Ui.gap(page, 20);
         if (!notice.isEmpty()) {
             page.addView(Ui.notice(this, notice, false)); Ui.gap(page, 8);
             // A notice that says to sign in again gets the button that does it, for the service it names.
@@ -735,7 +742,7 @@ public final class MainActivity extends Activity {
         // not move under the finger.
         if (stores) {   // the one thing asked for most: a customer's slip
             Ui.gap(page, 4);
-            page.addView(Ui.primary(this, "Find a slip", () -> { storesScreen.section = "slips"; showTab(TAB_STORES); }), Ui.fill(this, 52));
+            page.addView(Ui.primary(this, "Find a slip", () -> showTab(TAB_SLIPS)), Ui.fill(this, 52));
             Ui.gap(page, 8);
         }
         if (peopleSession && can("people_hire")) {
@@ -932,17 +939,21 @@ public final class MainActivity extends Activity {
 
     /** System / Light / Dark, as the People site's appearance switch. */
     private View appearanceSwitch() {
-        LinearLayout box = Ui.row(this); int pad = dp(3); box.setPadding(pad, pad, pad, pad);
+        LinearLayout box = Ui.row(this); int pad = Math.max(1, dp(1)); box.setPadding(pad, pad, pad, pad);
         box.setBackground(Ui.outline(Ui.SURFACE, Ui.LINE, 1, 2, this));
         String[] values = {Ui.SYSTEM, Ui.LIGHT, Ui.DARK_MODE}, names = {"System", "Light", "Dark"};
         int[] icons = {R.drawable.ic_phone, R.drawable.ic_sun, R.drawable.ic_moon};
         for (int i = 0; i < values.length; i++) {
             boolean on = values[i].equals(appearance); final String value = values[i];
-            LinearLayout seg = Ui.column(this); seg.setGravity(Gravity.CENTER); seg.setMinimumHeight(dp(60));
-            seg.addView(Ui.icon(this, icons[i], on ? Ui.BG : Ui.INK, 22));
-            TextView t = Ui.text(this, names[i], 12, on ? Ui.BG : Ui.INK); Ui.mono(t, true); t.setLetterSpacing(0.04f); t.setPadding(0, dp(4), 0, 0); t.setGravity(Gravity.CENTER);
-            seg.addView(t);
-            seg.setBackground(Ui.pressable(Ui.shape(on ? Ui.INK : Color.TRANSPARENT, 1, this), 1, this));
+            // A filled ink block was white in dark mode, so "Dark" looked like the light choice (review, 20 Dec 2026).
+            LinearLayout seg = Ui.column(this), face = Ui.column(this); face.setGravity(Gravity.CENTER);
+            face.addView(Ui.icon(this, icons[i], on ? Ui.INK : Ui.MUTED, 22));
+            TextView t = Ui.text(this, names[i], 12, on ? Ui.INK : Ui.MUTED); Ui.mono(t, on); t.setLetterSpacing(0.04f); t.setPadding(0, dp(4), 0, 0); t.setGravity(Gravity.CENTER);
+            face.addView(t);
+            seg.addView(face, new LinearLayout.LayoutParams(-1, dp(58)));
+            View bar = new View(this); bar.setBackgroundColor(on ? Ui.LIME : Color.TRANSPARENT);
+            seg.addView(bar, new LinearLayout.LayoutParams(-1, dp(2)));
+            seg.setBackground(Ui.pressable(Ui.shape(Color.TRANSPARENT, 1, this), 1, this));
             seg.setContentDescription("Appearance: " + names[i] + (on ? ", selected" : ""));
             seg.setClickable(true); seg.setFocusable(true); seg.setOnClickListener(v -> setAppearance(value));
             box.addView(seg, new LinearLayout.LayoutParams(0, -2, 1));

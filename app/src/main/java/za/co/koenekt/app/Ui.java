@@ -15,6 +15,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -166,6 +167,18 @@ final class Ui {
         i.setContentDescription(description); i.setOnClickListener(v -> action.run()); return i;
     }
 
+    /** App-bar button for the main pages: the icon with its name under it (an icon alone does not say what it does). */
+    static LinearLayout barButton(Context c, int res, String label, String description, Runnable action) {
+        LinearLayout b = column(c); b.setGravity(Gravity.CENTER); b.setMinimumWidth(dp(c, 56)); b.setMinimumHeight(dp(c, 56));
+        b.setPadding(dp(c, 5), 0, dp(c, 5), 0);
+        ImageView i = icon(c, res, INK, 22); i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); b.addView(i);
+        TextView t = text(c, label, 11, MUTED); mono(t, true); t.setLetterSpacing(0.03f); t.setSingleLine(true); t.setPadding(0, dp(c, 3), 0, 0);
+        b.addView(t, new LinearLayout.LayoutParams(-2, -2));   // its own width: a match-parent child does not widen a wrap-content column
+        b.setBackground(pressable(shape(Color.TRANSPARENT, RADIUS, c), RADIUS, c));
+        b.setContentDescription(description); b.setClickable(true); b.setFocusable(true);
+        b.setOnClickListener(v -> { if (v.isEnabled()) action.run(); }); return b;
+    }
+
     /** Accent fill, dark mono capitals: the site's main button. */
     static TextView primary(Context c, String label, Runnable action) {
         TextView b = button(c, label, action); b.setTextColor(ON_ACCENT);
@@ -212,6 +225,33 @@ final class Ui {
         t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); t.setMaxWidth(dp(c, 220));
         t.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8)); t.setGravity(Gravity.CENTER_VERTICAL); t.setMinHeight(dp(c, 48));
         t.setBackground(pressable(outline(SURFACE, BORDER_STRONG, 1, RADIUS, c), RADIUS, c)); t.setOnClickListener(v -> action.run()); return t;
+    }
+
+    /** A row for filter chips that wraps onto the next line, so no chip is ever off the side of the screen. */
+    static ViewGroup chips(Context c) { return new Wrap(c); }
+    private static final class Wrap extends ViewGroup {
+        private final int gap;
+        Wrap(Context c) { super(c); gap = dp(c, 8); }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            boolean free = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED;
+            int max = MeasureSpec.getSize(widthSpec), x = 0, y = 0, row = 0, wide = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                v.measure(free ? widthSpec : MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                if (!free && x > 0 && x + v.getMeasuredWidth() > max) { x = 0; y += row + gap; row = 0; }
+                x += v.getMeasuredWidth() + gap; row = Math.max(row, v.getMeasuredHeight()); wide = Math.max(wide, x - gap);
+            }
+            setMeasuredDimension(resolveSize(wide, widthSpec), resolveSize(y + row, heightSpec));
+        }
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int max = r - l, x = 0, y = 0, row = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (x > 0 && x + v.getMeasuredWidth() > max) { x = 0; y += row + gap; row = 0; }
+                v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
+                x += v.getMeasuredWidth() + gap; row = Math.max(row, v.getMeasuredHeight());
+            }
+        }
     }
 
     /**
@@ -264,11 +304,11 @@ final class Ui {
         LinearLayout words = column(c);
         TextView t = title(c, title, 16); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); words.addView(t);
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView s = text(c, subtitle, 13.5f, MUTED); s.setSingleLine(true); s.setEllipsize(TextUtils.TruncateAt.END); words.addView(s);
+            TextView s = text(c, subtitle, 13.5f, MUTED); s.setSingleLine(true); s.setEllipsize(TextUtils.TruncateAt.END); s.setId(android.R.id.text1); words.addView(s);
         }
         r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         if (trailing != null && !trailing.isEmpty()) {
-            TextView tr = text(c, trailing, 13.5f, MUTED); tr.setTypeface(MONO); tr.setPadding(dp(c, 8), 0, 0, 0); r.addView(tr);
+            TextView tr = text(c, trailing, 13.5f, MUTED); tr.setTypeface(MONO); tr.setId(android.R.id.text2); tr.setPadding(dp(c, 8), 0, 0, 0); r.addView(tr);
         }
         if (action != null) {
             r.addView(icon(c, endIcon, MUTED, 20));

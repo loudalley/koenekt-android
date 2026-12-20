@@ -1,0 +1,9 @@
+Easier to find your way:
+• Slips has its own tab at the bottom.
+• The buttons at the top of Stores are named: Compare, Customise, Refresh.
+• Filters wrap instead of running off the screen.
+• Store rows show sales, basket and GP in full.
+• History says plainly when a shop has no past days yet.
+• Reports lists the reports you ran, to open again or share.
+• A clearer light and dark switch.
+• Team no longer hangs when its list cannot load; it offers Try again.

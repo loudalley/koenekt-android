@@ -43,6 +43,12 @@ public final class AppPolicy {
     }
     public static String link() { return devLink.isEmpty() ? LINK : devLink; }
 
+    /**
+     * A screen that loads its list when it is shown: ask only when there is nothing yet, nothing is on its way and the
+     * last try did not fail. A failed try waits for "Try again"; asking again by itself never ends while the failure lasts.
+     */
+    public static boolean loadNow(boolean have, boolean loading, boolean failed) { return !have && !loading && !failed; }
+
     /** Only the relay's phone API, over HTTPS (or the debug relay). */
     public static boolean linkAllowed(String url) {
         try {

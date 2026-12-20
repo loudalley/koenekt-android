@@ -7,7 +7,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -32,7 +31,8 @@ final class LiveScreen {
     private List<MainActivity.Company> companies;
     private int company, presence;
     private String department = ALL;
-    private LinearLayout chips, tiles;
+    private android.view.ViewGroup chips;
+    private LinearLayout tiles;
     private TextView summary;
     private FrameLayout body;
 
@@ -46,8 +46,7 @@ final class LiveScreen {
         LinearLayout screen = Ui.column(a);
         LinearLayout header = Ui.column(a); header.setPadding(dp(16), 0, dp(16), dp(4));
         a.staffSwitch(header, MainActivity.TAB_LIVE);
-        HorizontalScrollView scroll = new HorizontalScrollView(a); scroll.setHorizontalScrollBarEnabled(false);
-        chips = Ui.row(a); scroll.addView(chips); header.addView(scroll); Ui.gap(header, 14);
+        chips = Ui.chips(a); header.addView(chips); Ui.gap(header, 14);
         tiles = Ui.row(a); header.addView(tiles); Ui.gap(header, 14);
         summary = Ui.label(a, ""); header.addView(summary);
         screen.addView(header);
@@ -98,9 +97,7 @@ final class LiveScreen {
     }
 
     private void addChip(View chip) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        if (chips.getChildCount() > 0) p.leftMargin = dp(8);
-        chips.addView(chip, p);
+        chips.addView(chip);
     }
 
     /** Loads everyone once; department and presence are then filtered here, so switching is instant. */

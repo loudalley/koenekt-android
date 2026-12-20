@@ -94,7 +94,7 @@ final class ReportsScreen {
     }
 
     void render() {
-        a.setBar("Stores", false);
+        s.bar(() -> s.openSection("compare"), "Customise", null, s::refreshNow);   // nothing to customise here: dimmed, but in its place
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         if (!s.ready(page)) return;
         if (!s.owner()) { page.addView(s.message("Reports are for store owners.")); return; }
@@ -129,6 +129,7 @@ final class ReportsScreen {
         JSONObject box = results.get(key());
         if (box == null) {
             page.addView(Ui.text(a, "Choose the report, store and dates, then run it. It runs on the shop PC, the same as the report in Koenekt Reporter; a big shop can take a few minutes.", 14, Ui.MUTED));
+            recent(page);
             return;
         }
         String state = box.optString("state");
@@ -142,10 +143,41 @@ final class ReportsScreen {
         if (r != null) show(page, r);
     }
 
+    /**
+     * The reports run since Koenekt was opened, newest first, under the Run button. A tap puts that report's choices
+     * back and shows it again, with its PDF, Excel and CSV buttons. Answers stay in memory only, as before.
+     */
+    private void recent(LinearLayout page) {
+        java.util.List<JSONObject> done = new java.util.ArrayList<>(results.values());
+        done.sort((x, y) -> Long.compare(y.optLong("started"), x.optLong("started")));
+        LinearLayout card = Ui.column(a); card.setBackground(Ui.outline(Ui.SURFACE, Ui.LINE, 1, 20, a)); card.setClipToOutline(true);
+        for (JSONObject b : done) {
+            JSONObject st = s.store(b.optString("store"));
+            if (st == null || b.optString("kind").isEmpty() || card.getChildCount() >= 15) continue;   // eight rows and their dividers
+            if (card.getChildCount() > 0) card.addView(Ui.divider(a, 16));
+            String state = b.optString("state");
+            card.addView(Ui.listRow(a, null, HistoryMath.label(KINDS, b.optString("kind")) + " · " + st.optString("name"),
+                    HistoryMath.range(new String[]{b.optString("from"), b.optString("to")}, PastData.today()) + " · "
+                            + (state.equals("asking") ? "the shop PC is working on it" : state.equals("error") ? "did not finish" : "ready"), null, () -> open(b)));
+        }
+        if (card.getChildCount() == 0) return;
+        Ui.gap(page, 22); page.addView(Ui.label(a, "Recent reports")); Ui.gap(page, 8); page.addView(card); Ui.gap(page, 8);
+        page.addView(Ui.text(a, "Open one to see it again or share it as PDF, Excel or CSV. They are kept until Koenekt is closed.", 13, Ui.MUTED));
+    }
+    private void open(JSONObject b) {
+        store = b.optString("store"); s.chooseStore(store); kind = b.optString("kind"); from = b.optString("from"); to = b.optString("to");
+        cover = b.optString("cover"); by = b.optString("by", "group"); month = b.optBoolean("month"); all = false; sup1 = "";
+        sups.put(store, names(b.optJSONArray("sups")));
+        render();
+    }
+
     private void run() {
         String k = key();
         JSONObject box = new JSONObject();
-        try { box.put("state", "asking").put("started", System.currentTimeMillis()); } catch (Exception ignored) { }
+        try {   // with the choices that made it, so Recent reports can put them back
+            box.put("state", "asking").put("started", System.currentTimeMillis()).put("store", store).put("kind", kind)
+                    .put("from", from).put("to", to).put("cover", cover).put("by", by).put("month", month).put("sups", new JSONArray(supsOn()));
+        } catch (Exception ignored) { }
         results.put(k, box);
         sup1 = "";
         ask(k, box, 0);

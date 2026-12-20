@@ -3,7 +3,6 @@ package za.co.koenekt.app;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -41,12 +40,11 @@ final class CompareScreen {
     }
 
     void render() {
-        a.setBar("Compare", true, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", s::refreshNow));
+        a.setBar("Compare", true, Ui.barButton(a, R.drawable.ic_refresh, "Refresh", "Refresh", s::refreshNow));
         a.onBack(s::back);
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         if (metric.needsGp() && !s.owner()) metric = Metric.SALES;
-        HorizontalScrollView scroll = new HorizontalScrollView(a); scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = Ui.row(a); scroll.addView(chips); page.addView(scroll); Ui.gap(page, 16);
+        android.view.ViewGroup chips = Ui.chips(a); page.addView(chips); Ui.gap(page, 16);
         s.addChip(chips, byType ? "Type vs type" : "Store vs store", () -> Ui.choose(a, "Compare",
                 new String[]{"Store vs store", "Type vs type"}, byType ? 1 : 0, w -> { byType = w == 1; render(); }));
         s.addChip(chips, metric.label, () -> {

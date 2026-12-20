@@ -32,8 +32,8 @@ final class PeriodScreen {
     private int dp(float n) { return a.dp(n); }
 
     void render() {
-        a.setBar("Compare", true, Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", () -> { s.past.forget(); s.refreshNow(); }));
-        a.onBack(() -> s.openSection("dash"));   // Compare is inside History
+        a.setBar("Compare", true, Ui.barButton(a, R.drawable.ic_refresh, "Refresh", "Refresh", () -> { s.past.forget(); s.refreshNow(); }));
+        a.onBack(s::closeGroups);   // back to History or Reports, whichever opened it
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         if (!s.ready(page)) return;
         if (!DashboardScreen.metricOk(metric, s.owner())) metric = Metric.TURNOVER;

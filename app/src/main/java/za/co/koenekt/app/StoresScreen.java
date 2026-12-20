@@ -7,7 +7,6 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -25,7 +24,8 @@ import za.co.koenekt.app.StoreMath.Figures;
 import za.co.koenekt.app.StoreMath.Metric;
 
 /**
- * Stores, through the Koenekt Link relay, in four sections under one title:
+ * Stores, through the Koenekt Link relay. The Stores tab has three sections under one title and the Slips tab has
+ * the fourth (William, 20 Dec 2026: Slips is its own bottom tab):
  * Now (key "live": today's till figures for every store, customisable on the phone: tiles, stores shown, store
  * types, grouping, sort order), Slips (find a till slip and send it on; SlipsScreen), History (key "dash": the owner's own layout, saved on the relay, opening on month
  * to date against last year; DashboardScreen; its Compare button opens "compare", store against store, type or
@@ -115,10 +115,9 @@ final class StoresScreen {
     /** May this login see live figures and history of this store? Not when it is slips only there. */
     private boolean seesFigures(JSONObject s) { return !"slips".equals(s.optString("role")); }
 
-    /** Opens the section last shown (Now the first time) and starts the 60-second refresh. */
-    void show() {
-        if (section.isEmpty()) section = "live";
-        if (slipsOnly()) section = "slips";
+    /** The Stores tab (the section last shown; Now the first time) or the Slips tab; starts the 60-second refresh. */
+    void show(boolean slipsTab) {
+        section = slipsTab || slipsOnly() ? "slips" : section.isEmpty() || section.equals("slips") ? lastMain : section;
         forToday = false; storeScreen = null; compareScreen = null; view = sectionView();
         start();
     }
@@ -144,14 +143,14 @@ final class StoresScreen {
             default: return this::render;
         }
     }
-    /** Now · Slips · History · Reports, under the title of each section. Compare counts as History; Groups marks none. */
+    /** Now · History · Reports, under the title of each section. Compare counts as History; Groups marks none; Slips has its own tab. */
     void sections(LinearLayout page) {
-        if (slipsOnly()) {   // one section only: no switch to show
+        if (section.equals("slips") || slipsOnly()) {   // the Slips tab: no switch to show
             if (!section.equals("slips")) { section = "slips"; view = slips::render; }
             Ui.gap(page, 4); return;
         }
         List<String[]> all = new ArrayList<>();
-        all.add(new String[]{"live", "Now"}); all.add(new String[]{"slips", "Slips"}); all.add(new String[]{"dash", "History"});
+        all.add(new String[]{"live", "Now"}); all.add(new String[]{"dash", "History"});
         if (owner()) all.add(new String[]{"reports", "Reports"});
         String here = section.equals("compare") ? "dash" : section;
         String[] names = new String[all.size()]; int on = -1;
@@ -161,13 +160,23 @@ final class StoresScreen {
     }
     void openSection(String key) {
         if (key.equals(section) && storeScreen == null && compareScreen == null) return;
-        if (!key.equals("groups") && !key.equals("compare")) lastMain = key;
+        if (!key.equals("groups") && !key.equals("compare") && !key.equals("slips")) lastMain = key;
         section = key; storeScreen = null; compareScreen = null; view = sectionView();
         start();
     }
-    /** The section Groups was opened from, to go back to. */
+    /** The section Groups or Compare was opened from, to go back to. */
     private String lastMain = "live";
     void closeGroups() { openSection(lastMain); }
+    /**
+     * The app bar of Now, History and Reports: the same three buttons in the same places, each with its name, so
+     * the bar does not change as the sections are switched. A null `customise` shows that button dimmed (Reports).
+     */
+    void bar(Runnable compare, String customiseLabel, Runnable customise, Runnable refresh) {
+        LinearLayout tune = Ui.barButton(a, R.drawable.ic_tune, customiseLabel, customise == null ? "Customise, not on this page" : customiseLabel, customise == null ? () -> { } : customise);
+        if (customise == null) Ui.enable(tune, false);
+        a.setBar("Stores", false, Ui.barButton(a, R.drawable.ic_compare, "Compare", "Compare stores", compare), tune,
+                Ui.barButton(a, R.drawable.ic_refresh, "Refresh", "Refresh", refresh));
+    }
     /** Live answers are asked only for the sections that show them. */
     private boolean wantsLive() { return forToday || section.equals("live") || storeScreen != null || compareScreen != null || (section.equals("dash") && dashboard.wantsLive())
             || (section.equals("compare") && period.withToday); }
@@ -321,11 +330,13 @@ final class StoresScreen {
         }
         if (!f.answered) return "Asking the shop PC…";
         StringBuilder b = new StringBuilder();
-        b.append(f.tillsRead).append(" of ").append(f.tillsTotal).append(f.tillsTotal == 1 ? " till" : " tills");
-        if (f.tillsRead < f.tillsTotal) b.append(" (").append(f.tillsTotal - f.tillsRead).append(" not read)");
-        b.append(" · ").append(StoreMath.count(f.receipts)).append(" sales · basket ").append(StoreMath.money(StoreMath.basket(f)));
+        // Every till read is the usual case and goes unsaid, and the basket is in whole rand, so the figures fit the row.
+        if (f.tillsRead < f.tillsTotal) b.append(f.tillsRead).append(" of ").append(f.tillsTotal).append(" tills read · ");
+        double basket = StoreMath.basket(f);
+        b.append(StoreMath.count(f.receipts)).append(" sales · basket ").append(Double.isNaN(basket) ? "—" : "R " + StoreMath.count(basket));
         if (owner() && !Double.isNaN(StoreMath.gpPct(f))) b.append(" · GP ").append(StoreMath.format(f, Metric.GP_PCT));
-        return b.toString();
+        // Each part holds together when a narrow phone needs a second line: the break falls at a dot, not inside "GP 22.0%".
+        return b.toString().replace(' ', '\u00a0').replace("\u00a0·\u00a0", " · ");
     }
     static String since(double epochSeconds) {
         return StoreMath.since(epochSeconds, System.currentTimeMillis(), java.util.TimeZone.getDefault());
@@ -334,14 +345,10 @@ final class StoresScreen {
     // ------------------------------------------------------------------ dashboard
     private void render() {
         view = this::render;
-        a.setBar("Stores", false,
-                Ui.iconButton(a, R.drawable.ic_compare, "Compare stores", () -> openCompare(Metric.SALES)),
-                Ui.iconButton(a, R.drawable.ic_tune, "Customise", this::customise),
-                Ui.iconButton(a, R.drawable.ic_refresh, "Refresh", this::refreshNow));
+        bar(() -> openCompare(Metric.SALES), "Customise", this::customise, this::refreshNow);
         LinearLayout page = a.page(); page.setPadding(dp(16), dp(4), dp(16), dp(28));
         if (!ready(page)) return;
-        HorizontalScrollView scroll = new HorizontalScrollView(a); scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = Ui.row(a); scroll.addView(chips); page.addView(scroll); Ui.gap(page, 14);
+        android.view.ViewGroup chips = Ui.chips(a); page.addView(chips); Ui.gap(page, 14);
         addChip(chips, scopeLabel(), () -> pickScope(this::render));
         addChip(chips, "Sort: " + dash.sort.label, () -> {
             List<Metric> ms = metrics(); String[] names = new String[ms.size()];
@@ -412,7 +419,10 @@ final class StoresScreen {
             if (i > 0) card.addView(Ui.divider(a, 16));
             boolean ok = "ok".equals(state.get(f.id));
             String value = dash.sort == Metric.SALES || !f.answered ? StoreMath.money(f.sales) : StoreMath.format(f, dash.sort);
-            card.addView(Ui.listRow(a, Ui.dot(a, ok ? Ui.LIME : Ui.OUT), f.name, line(f), value, () -> tapStore(f.id)));
+            LinearLayout r = Ui.listRow(a, Ui.dot(a, ok ? Ui.LIME : Ui.OUT), f.name, line(f), value, () -> tapStore(f.id));
+            TextView under = r.findViewById(android.R.id.text1);   // a narrow phone, or a long "why not": a second line, never cut
+            if (under != null) { under.setSingleLine(false); under.setMaxLines(2); }
+            card.addView(r);
         }
         return card;
     }
@@ -430,11 +440,7 @@ final class StoresScreen {
         row.addView(t, p);
     }
 
-    void addChip(LinearLayout chips, String label, Runnable action) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        if (chips.getChildCount() > 0) p.leftMargin = dp(8);
-        chips.addView(Ui.chip(a, label, action), p);
-    }
+    void addChip(android.view.ViewGroup chips, String label, Runnable action) { chips.addView(Ui.chip(a, label, action)); }
 
     TextView message(String text) {
         TextView t = Ui.text(a, text, 15, Ui.MUTED); t.setGravity(Gravity.CENTER); t.setPadding(dp(16), dp(48), dp(16), dp(48)); return t;

@@ -107,6 +107,11 @@ public class PolicyChecks {
         check(!AppPolicy.protectScreen(true, true), "release build allows screenshots once turned on for this phone");
         check(!AppPolicy.protectScreen(false, false), "debug build allows screenshots");
         check(!AppPolicy.protectScreen(false, true), "debug build allows screenshots with the switch on");
+        // Team (20 Dec 2026): a failed load drew the page, which asked again, without end.
+        check(AppPolicy.loadNow(false, false, false), "a list screen asks when it has nothing");
+        check(!AppPolicy.loadNow(false, false, true), "a failed load is not asked again by itself");
+        check(!AppPolicy.loadNow(false, true, false), "one load at a time");
+        check(!AppPolicy.loadNow(true, false, false), "a loaded list is not asked again");
         System.out.println("Policy checks passed: " + checks);
     }
 }
