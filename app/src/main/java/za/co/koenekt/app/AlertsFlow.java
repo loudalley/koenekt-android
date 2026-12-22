@@ -299,6 +299,7 @@ final class AlertsFlow implements MainActivity.Flow {
                     : "Till alerts are not switched on for your login. The owner allows them in Team, in More.", false));
             return;
         }
+        allShops(page, stores, types);
         for (int i = 0; i < stores.length(); i++) {
             JSONObject s = stores.optJSONObject(i); if (s == null) continue;
             JSONArray allowed = s.optJSONArray("allowed"), on = s.optJSONArray("on");
@@ -321,38 +322,103 @@ final class AlertsFlow implements MainActivity.Flow {
             });
             both.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); both.setPadding(dp(16), 0, dp(16), 0); card.addView(both, Ui.fill(a, 48));
             for (int k = 0; k < allowed.length(); k++) {
-                String type = allowed.optString(k), label = type;
-                if (types != null) for (int t = 0; t < types.length(); t++) {
-                    JSONObject ty = types.optJSONObject(t); if (ty != null && type.equals(ty.optString("type"))) label = ty.optString("label", type);
-                }
+                String type = allowed.optString(k); boolean isOn = chosen.contains(type);
                 card.addView(Ui.divider(a, 16));
-                card.addView(switchRow(label, chosen.contains(type), store, type, chosen));
+                card.addView(switchRow(label(types, type), "", isOn, s.optString("name"), () -> {
+                    JSONArray next = new JSONArray();
+                    for (String t : chosen) if (!t.equals(type)) next.put(t);
+                    if (!isOn) next.put(type);
+                    set(store, next);
+                }));
             }
         }
     }
-    private View switchRow(String label, boolean on, JSONObject store, String type, List<String> chosen) {
+    private static String label(JSONArray types, String type) {
+        if (types != null) for (int t = 0; t < types.length(); t++) {
+            JSONObject ty = types.optJSONObject(t); if (ty != null && type.equals(ty.optString("type"))) return ty.optString("label", type);
+        }
+        return type;
+    }
+    /**
+     * With two or more shops: every kind once, for all the shops that may have it (William, 22 Dec 2026: seven switches
+     * a shop is 56 rows with eight shops). The shops below it are for exceptions. Where shops differ the row says so in
+     * words, and a tap then switches it on everywhere.
+     */
+    private void allShops(LinearLayout page, JSONArray stores, JSONArray types) {
+        Map<String, int[]> count = new LinkedHashMap<>();   // kind -> {shops that may have it, shops where it is on}, in the relay's order
+        if (types != null) for (int t = 0; t < types.length(); t++) if (types.optJSONObject(t) != null) count.put(types.optJSONObject(t).optString("type"), new int[2]);
+        int shops = 0, can = 0, on = 0;
+        for (int i = 0; i < stores.length(); i++) {
+            JSONObject s = stores.optJSONObject(i);
+            JSONArray allowed = s == null ? null : s.optJSONArray("allowed"), chosen = s == null ? null : s.optJSONArray("on");
+            if (allowed == null || allowed.length() == 0) continue;
+            shops++;
+            for (int k = 0; k < allowed.length(); k++) {
+                int[] c = count.get(allowed.optString(k)); if (c == null) count.put(allowed.optString(k), c = new int[2]);
+                c[0]++; can++;
+            }
+            if (chosen != null) for (int k = 0; k < chosen.length(); k++) { int[] c = count.get(chosen.optString(k)); if (c != null) { c[1]++; on++; } }
+        }
+        if (shops < 2) return;
+        page.addView(Ui.title(a, "All shops", 17)); Ui.gap(page, 4);
+        page.addView(Ui.text(a, "Sets every shop at once. For a shop that differs, use its own switches below.", 13, Ui.MUTED)); Ui.gap(page, 8);
+        LinearLayout card = Ui.column(a); card.setBackground(Ui.outline(Ui.SURFACE, Ui.LINE, 1, 2, a)); card.setClipToOutline(true); page.addView(card);
+        boolean all = on >= can;
+        TextView both = Ui.quiet(a, all ? "Switch all off" : "Switch all on", () -> setEverywhere(null, !all));
+        both.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); both.setPadding(dp(16), 0, dp(16), 0); both.setContentDescription((all ? "Switch all off" : "Switch all on") + ", all shops");
+        card.addView(both, Ui.fill(a, 48));
+        for (Map.Entry<String, int[]> e : count.entrySet()) {
+            int may = e.getValue()[0], are = e.getValue()[1]; if (may == 0) continue;
+            card.addView(Ui.divider(a, 16));
+            card.addView(switchRow(label(types, e.getKey()), are == 0 || are == may ? "" : "On in " + are + " of " + may + " shops", are == may, "All shops",
+                    () -> setEverywhere(e.getKey(), are != may)));
+        }
+        Ui.gap(page, 22);
+    }
+    /** One kind (or with null every kind) on or off in every shop that may have it. */
+    private void setEverywhere(String type, boolean on) {
+        boolean first = !anyOn() && on;
+        JSONArray stores = settings.optJSONArray("stores");
+        try {
+            for (int i = 0; i < stores.length(); i++) {
+                JSONObject s = stores.optJSONObject(i);
+                JSONArray allowed = s == null ? null : s.optJSONArray("allowed"), chosen = s == null ? null : s.optJSONArray("on");
+                if (allowed == null || allowed.length() == 0) continue;
+                JSONArray next = new JSONArray();
+                for (int k = 0; k < allowed.length(); k++) {   // in the allowed order; only what this login may have
+                    String t = allowed.optString(k);
+                    boolean was = chosen != null && chosen.toString().contains(JSONObject.quote(t));
+                    if (type == null || type.equals(t) ? on : was) next.put(t);
+                }
+                s.put("on", next);
+            }
+        } catch (org.json.JSONException e) { return; }
+        changed(first);
+    }
+    /** note: what differs, in words ("On in 3 of 8 shops"); scope: the shop, or "All shops", for the screen reader. */
+    private View switchRow(String label, String note, boolean on, String scope, Runnable tap) {
         LinearLayout row = Ui.row(a); row.setMinimumHeight(dp(52)); row.setPadding(dp(16), 0, dp(12), 0);
-        row.addView(Ui.text(a, label, 16, Ui.INK), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout words = Ui.column(a); words.addView(Ui.text(a, label, 16, Ui.INK));
+        if (!note.isEmpty()) { words.setPadding(0, dp(6), 0, dp(6)); words.addView(Ui.text(a, note, 13, Ui.MUTED)); }
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         Switch toggle = new Switch(a); toggle.setChecked(on); toggle.setClickable(false); toggle.setFocusable(false);
         toggle.setThumbTintList(ColorStateList.valueOf(on ? Ui.LIME : Ui.BORDER_STRONG));
         toggle.setTrackTintList(ColorStateList.valueOf(on ? Ui.TINT_LINE : Ui.LINE));
         toggle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(toggle);
         // the whole row is the switch: one 52dp target that says its own state
-        row.setContentDescription(label + ", " + (on ? "on" : "off") + ". " + store.optString("name"));
+        row.setContentDescription(label + ", " + (on ? "on" : "off") + (note.isEmpty() ? "" : ", " + note) + ". " + scope);
         row.setBackground(Ui.pressable(Ui.shape(Color.TRANSPARENT, 0, a), 0, a)); row.setClickable(true); row.setFocusable(true);
-        row.setOnClickListener(v -> {
-            JSONArray next = new JSONArray();
-            for (String t : chosen) if (!t.equals(type)) next.put(t);
-            if (!on) next.put(type);
-            set(store, next);
-        });
+        row.setOnClickListener(v -> tap.run());
         return row;
     }
     /** The switch moves at once and the whole set is saved; a save that fails puts back what the relay has. */
     private void set(JSONObject store, JSONArray on) {
         boolean first = !anyOn() && on.length() > 0;
         try { store.put("on", on); } catch (org.json.JSONException e) { return; }
+        changed(first);
+    }
+    private void changed(boolean first) {
         a.redraw(this::show);
         if (first) a.askNotifications();
         if (saving) { dirty = true; return; }   // one save at a time: the newest set goes when this one is back

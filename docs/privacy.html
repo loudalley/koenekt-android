@@ -11,7 +11,7 @@
 <p class="crumb"><a href="./">Koenekt</a></p>
 <h1>Privacy policy</h1>
 <p class="meta">Koenekt Android app and the Koenekt People, licence, Link and Reporter update services it connects to.<br>
-Effective: 9 November 2026</p>
+Effective: 22 December 2026</p>
 
 <h2>Who we are</h2>
 <p>Koenekt is operated by Koenekt (Pty) Ltd, South Africa ("Koenekt", "we").
@@ -34,6 +34,7 @@ Koenekt is responsible.</p>
 <tr><td>Licence, customer and enrolled-PC update status (management accounts only)</td><td>Issuing and managing licences and Reporter updates.</td></tr>
 <tr><td>My stores (store logins only): your shops' sales figures for today, such as sales, receipts, items sold, payments, and each till's cashier name, voids and no-sale drawer openings; gross profit and debtors for owner logins only</td><td>Showing a shop's trading live. When you open My stores, the question goes through the Koenekt Link service to the Reporter program on the shop's own PC, which reads the tills and sends the answer back. Link passes the answer on and keeps it only in memory until your phone has it (at most 15 minutes); it records that a request happened, not the figures.</td></tr>
 <tr><td>My stores login you make yourself: a username you choose and a password, when you join with an invite code from a store owner or Koenekt</td><td>Signing in to My stores. The password is sent over HTTPS to the Koenekt Link service and kept there only as a one-way hash (scrypt); it is never stored on the phone. Invite and reset codes are kept only as hashes and work once. The store owner sees their team's usernames, role and last sign-in, and can remove a staff login or give a reset code. No email address or phone number is asked for.</td></tr>
+<tr><td>Till alerts (store logins): the till events your shop's PC sends to the Koenekt Link service (voided items and sales, price changes, discounts, no-sale drawer openings, sales put on hold and manager approvals, each with the till, the cashier's and manager's names, the amount and a short detail); and for your phone: a random id this app makes for itself, the phone's model name, and which alerts you switched on and have read</td><td>Showing you the till events you ask to hear about, in the app and as a notification. Every alert is off until you switch it on, shop by shop, and a staff login gets them only if the store owner allows it. The id only tells your phones apart, so that each keeps its own choices; it is not your phone's own identifier (no IMEI or advertising id) and is used for nothing else. The model name is kept as that phone's label.</td></tr>
 <tr><td>Session, login and activity records kept by the services (for example sign-in times, IP address and an audit trail of changes)</td><td>Security, preventing misuse and showing administrators who changed what.</td></tr>
 </table>
 <p>Which of these you can see or change depends on the permissions your organisation's
@@ -42,6 +43,7 @@ administrator has given your account. The services check those permissions on ev
 <h2>What stays on your phone</h2>
 <ul>
 <li>To keep you signed in, the app saves only the session token issued by the Koenekt services. It is encrypted with an Android Keystore key that requires your fingerprint (or other strong biometric) or your phone's PIN, pattern or password before it can be used. It is stored in app storage that is excluded from cloud backup and device transfer.</li>
+<li>Till alerts: once you switch one on, the app also saves a separate alerts key from the Koenekt Link service, so that alerts can arrive while your phone is locked. This key can only read your own till alerts and mark them read; it cannot sign you in or show anything else. It is encrypted with an Android Keystore key that does not need your phone's unlock. It is deleted when you sign out and stops working when your sign-in ends. The app also keeps its random id and a list of the alerts it has already notified you about, until you uninstall the app or clear its data.</li>
 <li>The app never saves your password, authenticator codes or phone PIN. Fingerprint checks are handled by Android; the app never receives fingerprint data.</li>
 <li>Reports you export are saved only to the location you choose. Temporary copies are deleted after saving.</li>
 <li>My stores keeps only your layout choices on the phone (tiles, store types, hidden stores and sort order). Sales figures are not saved on the phone.</li>
@@ -53,7 +55,7 @@ administrator has given your account. The services check those permissions on ev
 <h2>What the app does not do</h2>
 <ul>
 <li>No advertising or analytics SDKs, and no selling of personal information.</li>
-<li>No access to your contacts, location, camera or microphone. The app requests only Internet access and Android's biometric prompt. An invite's QR code is read by your phone's own camera app, which opens Koenekt.</li>
+<li>No access to your contacts, location, camera or microphone. The app requests only Internet access, Android's biometric prompt and, when you first switch a till alert on, permission to show notifications. An invite's QR code is read by your phone's own camera app, which opens Koenekt.</li>
 <li>Staff fingerprint or face enrolment for time clocks is done on the clocks, not through your phone.</li>
 </ul>
 
@@ -73,6 +75,7 @@ access set by your organisation. Management accounts require an authenticator co
 <li>Login accounts: until you delete the account in the app (Account → Delete my account), your organisation deletes it, or you ask us to; emailed requests are completed within 30 days. After deletion only the username is kept, so the activity log stays accurate and the name can't be reused.</li>
 <li>Attendance and payroll records: at least 1 year, and longer where your organisation must keep them under employment or tax law.</li>
 <li>My stores logins: until you delete it in the app (More → About &amp; privacy → Delete account; before 1.11.1, Delete my store login on the More page), the store owner removes it, or you ask us to. Invite and reset codes: dropped 30 days after they were used, revoked or expired.</li>
+<li>Till alerts: a shop's till events are kept on the Koenekt Link service for 14 days. Your alert choices, read marks and each phone's id and label are kept with your My stores login and deleted with it.</li>
 <li>Audit and security logs (sign-ins, changes, IP addresses): 6 months.</li>
 <li>The saved sign-in on your phone: until you sign out or uninstall the app, and it stops working when the server session expires (at most 30 days).</li>
 </ul>

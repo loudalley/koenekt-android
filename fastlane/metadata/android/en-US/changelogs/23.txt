@@ -1,6 +1,7 @@
 Till alerts:
 • A bell at the top shows till events you asked to hear about: voids, discounts, price changes, drawer openings, holds and manager approvals.
-• More > Alerts: choose them shop by shop. Everything starts off; each phone keeps its own choices.
+• More > Alerts: choose them for all shops at once or shop by shop. Everything starts off.
 • Owners: Team lets a staff login get till alerts too.
 • A store's page has an Events list for today.
-Till events need Koenekt Reporter 1.9.121 on the shop's PC.
+Slips: choose one till while the slips are still loading.
+Till events need Koenekt Reporter 1.9.121 on the shop PC.

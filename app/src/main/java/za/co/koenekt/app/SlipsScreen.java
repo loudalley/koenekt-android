@@ -170,7 +170,7 @@ final class SlipsScreen {
         }
         if (state.equals("asking") && rows.isEmpty()) {
             page.addView(Ui.loading(a));
-            page.addView(centred("Asking the shop PC. A busy till can take a little while."));
+            page.addView(centred("Asking the shop PC. A busy till can take a little while." + (till == 0 && tillList().length() > 1 ? " To ask one till only, choose it above." : "")));
             return;
         }
         if (state.equals("offline")) { problem(page, st.optString("name", "This store") + "'s shop PC is offline",
@@ -229,9 +229,21 @@ final class SlipsScreen {
     }
     private String tillLabel() {
         if (till == 0) return "All tills";
-        for (int i = 0; i < tills.length(); i++) { JSONObject t = tills.optJSONObject(i); if (t != null && t.optInt("no") == till) return t.optString("name", "Till " + till); }
+        JSONArray list = tillList();
+        for (int i = 0; i < list.length(); i++) { JSONObject t = list.optJSONObject(i); if (t != null && t.optInt("no") == till) return tillName(t); }
         return "Till " + till;
     }
+    /**
+     * The store's tills for the Till chip: from the slips answer, and until that is in from the store's live answer, so
+     * one till can be chosen before all of them have been read (William, 22 Dec 2026: a busy till keeps the list waiting).
+     */
+    private JSONArray tillList() {
+        if (tills.length() > 0) return tills;
+        JSONObject live = s.answers.get(store);
+        JSONArray known = live == null ? null : live.optJSONArray("tills");
+        return known == null ? tills : known;
+    }
+    private static String tillName(JSONObject t) { String name = t.optString("name"); return name.isEmpty() ? "Till " + t.optInt("no") : name; }
     private void pickStore() {
         List<String> ids = new ArrayList<>(), names = new ArrayList<>();
         for (JSONObject st : s.stores) { ids.add(st.optString("store")); names.add(st.optString("name")); }
@@ -254,7 +266,8 @@ final class SlipsScreen {
     private void pickTill() {
         List<Integer> nos = new ArrayList<>(); List<String> names = new ArrayList<>();
         nos.add(0); names.add("All tills");
-        for (int i = 0; i < tills.length(); i++) { JSONObject t = tills.optJSONObject(i); if (t != null) { nos.add(t.optInt("no")); names.add(t.optString("name", "Till " + t.optInt("no"))); } }
+        JSONArray list = tillList();
+        for (int i = 0; i < list.length(); i++) { JSONObject t = list.optJSONObject(i); if (t != null && t.optInt("no") > 0) { nos.add(t.optInt("no")); names.add(tillName(t)); } }
         Ui.choose(a, "Till", names.toArray(new String[0]), Math.max(0, nos.indexOf(till)), w -> { till = nos.get(w); ask(0); });
     }
 

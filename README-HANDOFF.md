@@ -2,7 +2,7 @@
 
 Last updated: **22 December 2026, Claude (Windows PC): TILL ALERTS built on branch `feat/alerts` (main checkout, off
 `main` ab31605). NOT released, version still 1.12.0 (22). Screens are ready for William. A release needs William's own
-word in this chat, the relay with the alerts-only key installed on srv1 first, and a line in the privacy page.**
+word in this chat. Later the same day: "All shops" block, Slips till choice, staff check, privacy draft (below).**
 HQ job of 22 Dec on William's decisions of 20 Dec (alerts in the app and on the website, not Telegram; per user and per
 phone; every type off until switched on; staff too if the owner allows; a 15-minute background check for now, real
 push later). Briefs: `C:\Projects\koenekt-daily-report-tillworker\docs\ALERTS-DESIGN.md` sections 1-3 and
@@ -57,12 +57,45 @@ push later). Briefs: `C:\Projects\koenekt-daily-report-tillworker\docs\ALERTS-DE
   More > Alerts, the Team dialog and the subtitle "till alerts". The key contract also by HTTP against 552fada:
   given only on `"key": true`, 401 for another device, for settings and stores, and as Bearer; a new key ends the
   old one; logout ends it.
-- **Not checked:** a staff login on the phone (allowed and not allowed); the relay on srv1 as it is today from the
-  app (only the HTTP contract says it gives no key); the 401 notification and re-keying after a password change;
+- **Not checked:** the app against srv1 itself; the 401 notification and re-keying after a password change;
   the 15-minute job on its own schedule and in Doze (only forced runs); a real phone; a real shop's events (none
   sends yet); TalkBack by ear; paging past 50 alerts.
-- **Before a release:** William's own word in this chat; the relay with the key on srv1 (William installs; until
-  then the fallback); version 1.13.0 (23), `changelogs/23.txt` is written; `docs/privacy.html` needs a line (a
+- **Later on 22 Dec (HQ follow-ups and William).** HQ: the relay with the alerts-only key is LIVE on srv1 since
+  22 Dec 04:46 (`link_relay.py` with `AlertsKey`), so the fallback is only for an older relay. Not tried from the app
+  against srv1 itself.
+  - **"All shops" block in Alert settings** (William, 22 Dec, through HQ: "yes add the All shops block"): above the
+    first shop when the login has 2+ shops with allowed kinds; the same kinds and "Switch all on / off"; a kind that
+    differs says "On in 3 of 8 shops" and a tap switches it on everywhere; only what each shop allows is set (staff);
+    the same one settings request as before, and a failed save still puts the switches back with "Not saved".
+    `AlertsFlow.allShops` / `setEverywhere`; `switchRow` now takes a note and a tap.
+  - **Slips: one till before the list is in** (William in this chat, 22 Dec: "we should be able to ask one only
+    before it loads"). The Till chip took its tills from the slips answer, so while "Asking the shop PC" it offered
+    only "All tills". `SlipsScreen.tillList()` now falls back to the store's live answer (`tills` rows `no`, `name`),
+    and the waiting text adds "To ask one till only, choose it above." Known limit, Reporter side: the shop PC runs
+    slips questions one at a time (`app/link.py`, `ThreadPoolExecutor(max_workers=1) as slips`), so the one-till
+    question waits behind the all-tills read already started. INBOX line written for the Reporter chat.
+  - **Staff login checked** on the emulator and over HTTP against relay code 552fada (made-up data). Not allowed:
+    bell shown, inbox "No alerts switched on", settings say "Till alerts are not switched on for your login. The
+    owner allows them in Team, in More.", no Events pill on a store, relay gives no alerts, no `event_list`, and 403
+    on a save. Allowed one shop and two kinds: settings show that shop and those two kinds only, a key is stored, the
+    inbox and the store's Events show only those kinds, another shop has no Events pill, a save for another kind or
+    shop is 403. Taken away again: empty inbox, the notice is back, Events pill gone, the key answers 401.
+    A staff login never sees the "All shops" block with one allowed shop.
+  - **Privacy page drafted, NOT published:** `docs/privacy.html` (table row "Till alerts", a "What stays on your
+    phone" bullet for the alerts key, the notifications permission in "does not do", a retention line, Effective
+    22 December 2026). Committed WITHOUT the other session's "AI assistants" draft, which is still only in the working
+    tree: commit this file through an index blob, never `git add` it. GitHub Pages serves `main` `/docs`, so the page
+    goes live when this branch is merged to `main` at the release. Also: About dialog sentence about the alerts key
+    (`MainActivity.about`), `PLAY-STORE-DRAFT.md` data-safety rows (install id, POST_NOTIFICATIONS). William must
+    still check Play Console > Data safety ("Device or other IDs") himself at the release.
+  - **Screens skill:** `koenekt-android-screens` has the alerts rig as an option (`scripts/shots_alerts.py`
+    `[--staff]`, `scripts/alerts/`), the normal run untouched, and the line "check the emulator is free and ask the
+    other Android chats first" in SKILL.md (HQ's request).
+  - Sheets for William: `dist/screens/alerts-dec22/` (`SHEET-light`, `-dark`, `-light-small`, `SHEET-staff`,
+    `SHEET-slips-till`). In the dark pass the mixed-state tap missed; in the small pass the store Events shot failed
+    (the shop was off-screen): both are the walk, the screens are the same code as the light pass.
+  - Checks again: lint "No issues found"; PolicyChecks 169, StoreChecks 61, ExportChecks 25.
+- **Before a release:** William's own word in this chat; version 1.13.0 (23), `changelogs/23.txt` is written; `docs/privacy.html` needs a line (a
   random id for this app install and the phone's model go to the relay with the alert choices; notifications) and
   still holds another session's uncommitted draft; Play data safety may need "Device or other IDs"; website
   download as always.
