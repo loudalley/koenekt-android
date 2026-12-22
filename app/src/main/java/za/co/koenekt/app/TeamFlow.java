@@ -82,7 +82,8 @@ final class TeamFlow implements MainActivity.Flow {
             boolean staff = "staff".equals(role) || "slips".equals(role), me = name.equals(you);
             JSONArray sessions = t.optJSONArray("sessions");
             int open = sessions == null ? 0 : sessions.length();
-            String sub = ("slips".equals(role) ? "Slips only" : "staff".equals(role) ? "Staff" : "Owner") + (me ? " · you" : "") + " · "
+            String sub = ("slips".equals(role) ? "Slips only" : "staff".equals(role) ? "Staff" : "Owner") + (me ? " · you" : "")
+                    + ("staff".equals(role) && t.optJSONObject("alerts") != null ? " · till alerts" : "") + " · "
                     + (t.isNull("last_login") ? "never signed in" : "signed in " + ago(t.optDouble("last_login")))
                     + (sessions == null ? "" : open == 0 ? " · signed out" : " · " + open + (open == 1 ? " session" : " sessions"));
             if (card.getChildCount() > 0) card.addView(Ui.divider(a, 16));
@@ -183,11 +184,76 @@ final class TeamFlow implements MainActivity.Flow {
     private void staffMenu(String name, JSONObject row) {
         JSONArray sessions = row.optJSONArray("sessions");
         java.util.List<String> items = new java.util.ArrayList<>();
+        boolean staff = "staff".equals(row.optString("role"));   // a slips-only login cannot get till alerts
+        if (staff) items.add("Till alerts: " + (row.optJSONObject("alerts") != null ? "allowed" : "not allowed"));
         items.add("Give a reset code (new password)"); items.add("Remove from My stores");
         if (sessions != null && sessions.length() > 0) items.add("Sign out everywhere (" + sessions.length() + ")");
-        Ui.choose(a, name, items.toArray(new String[0]), -1, which -> {
-            if (which == 0) resetCode(name); else if (which == 1) remove(name); else signOut(name);
+        Ui.choose(a, name, items.toArray(new String[0]), -1, picked -> {
+            int which = staff ? picked - 1 : picked;
+            if (which < 0) alerts(name, row); else if (which == 0) resetCode(name); else if (which == 1) remove(name); else signOut(name);
         });
+    }
+
+    /** May this staff login get till alerts, for which shops and which kinds? They then choose their own within that. */
+    private void alerts(String name, JSONObject row) {
+        a.linkRequest("GET", "/api/stores", null, data -> {
+            JSONArray list = data.optJSONArray("stores");
+            java.util.List<String> ids = new java.util.ArrayList<>(), names = new java.util.ArrayList<>();
+            if (list != null) for (int i = 0; i < list.length(); i++) {
+                JSONObject s = list.optJSONObject(i);
+                if (s != null && "owner".equals(s.optString("role"))) { ids.add(s.optString("store")); names.add(s.optString("name")); }
+            }
+            JSONObject now = row.optJSONObject("alerts");
+            JSONArray hadShops = now == null ? null : now.optJSONArray("stores"), hadTypes = now == null ? null : now.optJSONArray("types");
+            boolean[] shops = new boolean[ids.size()], types = new boolean[AppPolicy.ALERT_TYPES.length];
+            for (int i = 0; i < shops.length; i++) shops[i] = hadShops == null || hadShops.toString().contains(JSONObject.quote(names.get(i)));
+            for (int i = 0; i < types.length; i++) types[i] = hadTypes == null || hadTypes.toString().contains(JSONObject.quote(AppPolicy.ALERT_TYPES[i][0]));
+            String[] typeNames = new String[types.length]; for (int i = 0; i < types.length; i++) typeNames[i] = AppPolicy.ALERT_TYPES[i][1];
+
+            LinearLayout box = Ui.column(a); box.setPadding(dp(24), dp(12), dp(24), 0);
+            LinearLayout top = Ui.row(a); top.setMinimumHeight(dp(52));
+            top.addView(Ui.text(a, "Can receive till alerts", 16, Ui.INK), new LinearLayout.LayoutParams(0, -2, 1));
+            android.widget.Switch allow = new android.widget.Switch(a); allow.setChecked(now != null);
+            allow.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.LIME, Ui.BORDER_STRONG}));
+            allow.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Ui.TINT_LINE, Ui.LINE}));
+            allow.setContentDescription("Can receive till alerts"); allow.setMinimumHeight(dp(48));
+            top.addView(allow); top.setOnClickListener(v -> allow.toggle()); box.addView(top);
+            box.addView(Ui.text(a, "Off: this person sees no voids, discounts or drawer openings. On: they choose their own alerts, within the shops and types you allow.", 14, Ui.MUTED));
+            Ui.gap(box, 12);
+            LinearLayout limits = Ui.column(a); box.addView(limits);
+            Runnable[] draw = new Runnable[1];
+            draw[0] = () -> {
+                limits.removeAllViews(); limits.setVisibility(allow.isChecked() ? android.view.View.VISIBLE : android.view.View.GONE);
+                if (ids.size() > 1) { limits.addView(Ui.chip(a, "Shops: " + chosen(shops, "All"), () -> pick("Alerts of which shops?", names.toArray(new String[0]), shops, draw[0]))); Ui.gap(limits, 8); }
+                limits.addView(Ui.chip(a, "Types: " + chosen(types, "All"), () -> pick("Which till events?", typeNames, types, draw[0])));
+            };
+            allow.setOnCheckedChangeListener((v, on) -> draw[0].run()); draw[0].run();
+            Ui.dialog(a).setTitle("Till alerts for " + name).setView(box).setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save", (d, w) -> {
+                        try {
+                            JSONObject body = new JSONObject().put("username", name).put("allow", allow.isChecked());
+                            JSONArray s = new JSONArray(), t = new JSONArray();
+                            for (int i = 0; i < shops.length; i++) if (shops[i]) s.put(ids.get(i));
+                            for (int i = 0; i < types.length; i++) if (types[i]) t.put(AppPolicy.ALERT_TYPES[i][0]);
+                            if (allow.isChecked() && (s.length() == 0 || t.length() == 0)) { a.toast("Choose at least one shop and one type."); return; }
+                            body.put("stores", s.length() == shops.length ? JSONObject.NULL : s).put("types", t.length() == types.length ? JSONObject.NULL : t);
+                            a.linkRequest("POST", "/api/team/alerts", body, done -> {
+                                a.toast(allow.isChecked() ? name + " can now choose till alerts." : name + " gets no till alerts."); reload();
+                            }, message -> a.toast(message));
+                        } catch (Exception e) { a.toast("Could not save that."); }
+                    }).show();
+        }, message -> a.toast(message));
+    }
+    /** "All", "3 of 7" */
+    private static String chosen(boolean[] on, String all) {
+        int n = 0; for (boolean b : on) if (b) n++;
+        return n == on.length ? all : n + " of " + on.length;
+    }
+    private void pick(String title, String[] names, boolean[] on, Runnable after) {
+        boolean[] next = on.clone();
+        Ui.dialog(a).setTitle(title).setMultiChoiceItems(names, next, (d, w, checked) -> next[w] = checked)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("OK", (d, w) -> { System.arraycopy(next, 0, on, 0, on.length); after.run(); }).show();
     }
 
     private void signOut(String name) {

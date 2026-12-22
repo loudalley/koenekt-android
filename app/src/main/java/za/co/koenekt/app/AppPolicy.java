@@ -49,6 +49,80 @@ public final class AppPolicy {
      */
     public static boolean loadNow(boolean have, boolean loading, boolean failed) { return !have && !loading && !failed; }
 
+    // ------------------------------------------------------------------ till alerts (docs/ALERTS-DESIGN.md, Reporter repo)
+    /** The till events a shop PC sends: key and the words people see (the keys are fixed; the relay sends the same labels). */
+    public static final String[][] ALERT_TYPES = {{"void_line", "Item voided"}, {"void_sale", "Sale voided"},
+            {"price_override", "Price changed at till"}, {"discount", "Discount given"}, {"no_sale", "Drawer opened, no sale"},
+            {"on_hold", "Sale put on hold"}, {"manager_auth", "Manager approval"}};
+    /** An alerts-only key as the relay gives it ("ak_" and letters, digits, - or _); nothing else is kept or sent as one. */
+    public static boolean alertsKeyOk(String key) { return key != null && key.matches("ak_[A-Za-z0-9_-]{16,200}"); }
+    /** The first Reporter that sends till events to the relay. */
+    public static final String EVENTS_FROM = "1.9.121";
+    /** "1.9.121" is at least "1.9.113"; anything unreadable is not. */
+    public static boolean versionAtLeast(String have, String need) {
+        try {
+            String[] h = have.trim().split("\\."), n = need.split("\\.");
+            for (int i = 0; i < n.length; i++) {
+                int a = i < h.length ? Integer.parseInt(h[i]) : 0, b = Integer.parseInt(n[i]);
+                if (a != b) return a > b;
+            }
+            return true;
+        } catch (Exception e) { return false; }
+    }
+    /** This phone's own id for the relay: 16 to 64 letters, digits, - or _. */
+    public static boolean deviceOk(String id) { return id != null && id.matches("[A-Za-z0-9_-]{16,64}"); }
+    /** The alert a notification opens ("koenekt://alerts/<id>"): its id, "" for the inbox, null when the link is not ours. */
+    public static String alertLink(String link) {
+        try {
+            URI u = new URI(link);
+            if (!"koenekt".equals(u.getScheme()) || !"alerts".equals(u.getHost()) || u.getRawQuery() != null
+                    || u.getRawUserInfo() != null || u.getRawFragment() != null || u.getPort() != -1) return null;
+            String path = u.getRawPath() == null ? "" : u.getRawPath();
+            if (path.isEmpty() || path.equals("/")) return "";
+            return path.matches("/[A-Za-z0-9_-]{8,40}") ? path.substring(1) : null;
+        } catch (Exception e) { return null; }
+    }
+    /** The bell's badge: nothing for none, "99+" past 99. */
+    public static String badge(int unread) { return unread <= 0 ? "" : unread > 99 ? "99+" : String.valueOf(unread); }
+    /** What a screen reader says for the bell: a sentence, not a bare number. */
+    public static String bellLabel(int unread) { return unread <= 0 ? "Alerts, none unread" : "Alerts, " + unread + " unread"; }
+    /** "Today", "Yesterday", else "Sat 19 Dec" (with the year when it is another one). */
+    public static String alertDay(String at, java.time.LocalDate today) {
+        try {
+            java.time.LocalDate d = java.time.LocalDate.parse(at.substring(0, 10));
+            if (d.equals(today)) return "Today";
+            if (d.equals(today.minusDays(1))) return "Yesterday";
+            String day = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
+            String month = d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
+            return day + " " + d.getDayOfMonth() + " " + month + (d.getYear() != today.getYear() ? " " + d.getYear() : "");
+        } catch (Exception e) { return ""; }
+    }
+    /** "TILL 02 · EMELDA · 14:05": the parts that are there, in that order. */
+    public static String alertLine(String till, String cashier, String at) {
+        StringBuilder b = new StringBuilder();
+        String time = at != null && at.length() >= 16 ? at.substring(11, 16) : "";
+        for (String part : new String[]{till, cashier, time}) {
+            if (part == null || part.trim().isEmpty()) continue;
+            if (b.length() > 0) b.append(" \u00b7 ");
+            b.append(part.trim());
+        }
+        return b.toString();
+    }
+    /** The ids not shown as a notification before, oldest first (the relay lists newest first). `shown` is a comma list. */
+    public static List<String> notShown(List<String> newestFirst, String shown) {
+        Set<String> seen = new java.util.HashSet<>(java.util.Arrays.asList(shown.split(",")));
+        List<String> out = new ArrayList<>();
+        for (int i = newestFirst.size() - 1; i >= 0; i--) if (!seen.contains(newestFirst.get(i))) out.add(newestFirst.get(i));
+        return out;
+    }
+    /** `shown` with these ids added, keeping the last `keep`. */
+    public static String remember(String shown, List<String> ids, int keep) {
+        List<String> all = new ArrayList<>();
+        for (String s : shown.split(",")) if (!s.isEmpty()) all.add(s);
+        all.addAll(ids);
+        return String.join(",", all.subList(Math.max(0, all.size() - keep), all.size()));
+    }
+
     /** Only the relay's phone API, over HTTPS (or the debug relay). */
     public static boolean linkAllowed(String url) {
         try {
@@ -56,13 +130,17 @@ public final class AppPolicy {
             String path = u.getRawPath(), query = u.getRawQuery();
             // Only daily totals take a query, and only two dates (docs/LINK-REPORTS-API.md in the Reporter repo).
             boolean queryOk = query == null
-                    || ("/api/history".equals(path) && query.matches("from=\\d{4}-\\d{2}-\\d{2}&to=\\d{4}-\\d{2}-\\d{2}"));
+                    || ("/api/history".equals(path) && query.matches("from=\\d{4}-\\d{2}-\\d{2}&to=\\d{4}-\\d{2}-\\d{2}"))
+                    // the alerts inbox and its settings name this phone's own id (docs/ALERTS-DESIGN.md in the Reporter repo)
+                    || ("/api/alerts".equals(path) && query.matches("device=[A-Za-z0-9_-]{16,64}&limit=\\d{1,3}(&before=[A-Za-z0-9_-]{8,40})?"))
+                    || ("/api/alerts/settings".equals(path) && query.matches("device=[A-Za-z0-9_-]{16,64}"));
             return u.getScheme() != null && u.getScheme().equals(base.getScheme()) && u.getRawUserInfo() == null
                     && base.getHost().equals(u.getHost()) && base.getPort() == u.getPort()
                     && queryOk && u.getRawFragment() == null
                     && path != null && path.matches("/api/(login|logout|stores|stores/[A-Za-z0-9_-]{4,64}/(live|range|order|rosi|turnover|slips)"
                     + "|history|groups|groups/delete|me/dashboard"
-                    + "|join|join/check|me|me/password|me/delete|invites|invites/revoke|team|team/remove|team/reset|team/signout)");
+                    + "|join|join/check|me|me/password|me/delete|invites|invites/revoke|team|team/remove|team/reset|team/signout"
+                    + "|alerts|alerts/read|alerts/settings|team/alerts)");
         } catch (Exception e) { return false; }
     }
 

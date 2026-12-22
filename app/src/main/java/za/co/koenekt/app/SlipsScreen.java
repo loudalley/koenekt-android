@@ -111,7 +111,7 @@ final class SlipsScreen {
 
     void render() {
         String chosen = s.scopeStore();   // a store chosen in Now, History or Reports: Slips goes to it
-        if (!chosen.isEmpty() && !chosen.equals(store)) {
+        if (open == null && !chosen.isEmpty() && !chosen.equals(store)) {   // not under an open slip
             store = chosen; till = 0; tills = new JSONArray(); open = null; slip = null; run++; slipRun++; rows.clear(); state = ""; version++;
         }
         if (open != null) { renderSlip(); return; }
@@ -319,6 +319,16 @@ final class SlipsScreen {
         if (built instanceof ScrollView) listScroll = built.getScrollY();
         open = row; slip = null; slipError = ""; askSlip();
     }
+    /** "Open slip" on a till alert: that store's slip (id till:receipt:document). Back goes to the store's slips. */
+    void openFrom(String storeId, String slipId, JSONObject alert) {
+        String[] parts = slipId.split(":", 3);
+        try {
+            JSONObject row = new JSONObject().put("id", slipId).put("rcpt", parts.length == 3 ? parts[1] : slipId)
+                    .put("when", alert.optString("at")).put("till_name", AlertJob.text(alert, "till_name")).put("store_name", AlertJob.text(alert, "store_name"));
+            if (!storeId.equals(store)) { store = storeId; till = 0; tills = new JSONArray(); rows.clear(); state = ""; run++; }
+            openSlip(row);
+        } catch (org.json.JSONException ignored) { }
+    }
     private void closeSlip() { open = null; slip = null; slipRun++; version++; a.redraw(this::render); }
     private void askSlip() {
         int me = ++slipRun; slipState = "asking"; slipError = ""; changed();
@@ -340,12 +350,15 @@ final class SlipsScreen {
             JSONObject r = data.optJSONObject("result"), got = r == null ? null : r.optJSONObject("slip");
             if (status.equals("offline")) { slipState = "error"; slipError = "The shop PC is offline, so the slip cannot be fetched now."; }
             else if (!status.equals("ok") || got == null) { slipState = "error"; slipError = data.optString("error", "The shop PC could not read that slip."); }
-            else { slip = got; slipState = "ok"; }
+            else {
+                slip = got; slipState = "ok";
+                if (got.has("rcpt")) try { open.put("rcpt", got.opt("rcpt")); } catch (org.json.JSONException ignored) { }   // opened from an alert: the slip's own number
+            }
             changed();
         }, message -> { if (me == slipRun && open != null) { slipState = "error"; slipError = message; changed(); } });
     }
 
-    private String storeName() { JSONObject st = s.store(store); return st == null ? "" : st.optString("name"); }
+    private String storeName() { JSONObject st = s.store(store); return st != null ? st.optString("name") : open == null ? "" : open.optString("store_name"); }
     /** "25 Nov, 11:48" */
     private String when(JSONObject r) {
         String w = r.optString("when");

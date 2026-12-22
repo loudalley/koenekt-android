@@ -77,7 +77,7 @@ public final class MainActivity extends Activity {
     // More (TAB_ACCOUNT); a login sees the ones it may use (five at most). Stores and Slips are both StoresScreen. Reporter updates (TAB_UPDATES) opens from Today or More, not the bottom bar.
     static final int TAB_HOME = 0, TAB_PEOPLE = 1, TAB_LIVE = 2, TAB_ACCOUNT = 3, TAB_UPDATES = 4;
     static final int TAB_STORES = 5, TAB_SLIPS = 6;
-    private static final int PICK_FILE = 20, SAVE_FILE = 21, DEVICE_UNLOCK = 22, CONFIRM_DEVICE = 23, MAX_EXPORT = 20 * 1024 * 1024;
+    private static final int PICK_FILE = 20, SAVE_FILE = 21, DEVICE_UNLOCK = 22, CONFIRM_DEVICE = 23, ASK_NOTIFICATIONS = 24, MAX_EXPORT = 20 * 1024 * 1024;
     /** Preference (this phone only; backups are off): More → Allow screenshots on this phone. */
     private static final String ALLOW_SCREENSHOTS = "allow_screenshots", APPEARANCE = "appearance";
     /** System (follow the phone), light or dark; this phone only. */
@@ -94,6 +94,12 @@ public final class MainActivity extends Activity {
     private final ExecutorService askWorker = Executors.newFixedThreadPool(4);
     /** My stores (Koenekt Link relay) session: a bearer token, never a password. */
     private String linkToken = "", linkUser = "", linkRole = "";
+    /** Till alerts: unread on this phone, whether any alert is switched on, and when the relay was last asked. */
+    private int alertsUnread;
+    private boolean alertsOn;
+    private long alertsAsked;
+    private TextView bellBadge;
+    private ImageView bellIcon;
     private StoresScreen storesScreen;
     private final Set<String> caps = new HashSet<>();
     private String workspace = AppPolicy.DEFAULT_WORKSPACE, displayName = "", greetName = "", role = "", roleLabel = "";
@@ -202,7 +208,90 @@ public final class MainActivity extends Activity {
         backButton.setVisibility(back ? View.VISIBLE : View.GONE);
         barTitle.setPadding(back ? dp(4) : dp(12), 0, dp(4), 0); barTitle.setText(title == null ? "" : title);
         barActions.removeAllViews(); for (View action : actions) barActions.addView(action);
+        bellBadge = null; bellIcon = null;
+        if (title != null && !back && canAlerts()) barActions.addView(bell());   // every tab's own page has the bell (Today: beside the logo)
         backAction = null;
+    }
+
+    // ------------------------------------------------------------------ till alerts (AlertsFlow, AlertJob)
+    private static final long ALERTS_EVERY = 30_000;
+    /** Owners, and staff (the relay lists nothing for staff the owner has not allowed). A slips-only login has none. */
+    private boolean canAlerts() { return !linkToken.isEmpty() && !slipsOnly(); }
+    private View bell() {
+        if (alertsAsked == 0 || android.os.SystemClock.uptimeMillis() - alertsAsked > ALERTS_EVERY) askAlerts();
+        FrameLayout f = new FrameLayout(this);
+        bellIcon = Ui.iconButton(this, R.drawable.ic_bell, "", () -> startAlerts(false, ""));
+        f.addView(bellIcon, new FrameLayout.LayoutParams(dp(48), dp(48)));
+        bellBadge = Ui.text(this, "", 10, Ui.ON_ACCENT); bellBadge.setTypeface(Ui.MONO_BOLD); bellBadge.setGravity(Gravity.CENTER);
+        bellBadge.setIncludeFontPadding(false); bellBadge.setMinWidth(dp(16)); bellBadge.setPadding(dp(3), 0, dp(3), 0);
+        bellBadge.setBackground(Ui.shape(Ui.LIME, 2, this)); bellBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP | Gravity.END); p.topMargin = dp(6); p.rightMargin = dp(4);
+        f.addView(bellBadge, p);
+        paintBell(); return f;
+    }
+    private void paintBell() {
+        if (bellBadge == null) return;
+        String count = AppPolicy.badge(alertsUnread);
+        bellBadge.setText(count); bellBadge.setVisibility(count.isEmpty() ? View.GONE : View.VISIBLE);
+        bellIcon.setContentDescription(AppPolicy.bellLabel(alertsUnread));
+    }
+    /** The cheap look (limit=0): how many are unread, and whether this phone has an alert on at all. */
+    private void askAlerts() {
+        if (!canAlerts() || locked) return;
+        alertsAsked = android.os.SystemClock.uptimeMillis();
+        linkRequest("GET", "/api/alerts?device=" + AlertJob.device(this) + "&limit=0", null,
+                data -> alertsNow(data.optInt("unread"), data.optBoolean("switched_on")), message -> { });
+    }
+    /** What the relay just said; a negative count leaves the count as it is. */
+    void alertsNow(int unread, boolean on) {
+        if (unread >= 0) alertsUnread = unread;
+        AlertJob.seen(this, alertsUnread == 0);
+        alertsOn = on; AlertJob.schedule(this, on); paintBell();
+        if (on) askAlertsKey();
+    }
+    private boolean keyAsked;
+    /**
+     * The background check's own key: asked for once each time the app is opened while this phone has none (after a
+     * sign-in, or after the relay ended the old one), by sending the choices again with "key": true. A relay from
+     * before the key answers without one, and the check then uses the session held in memory.
+     */
+    private void askAlertsKey() {
+        if (keyAsked || locked || !canAlerts() || AlertJob.hasKey(this)) return;
+        keyAsked = true;
+        String device = AlertJob.device(this);
+        linkRequest("GET", "/api/alerts/settings?device=" + device, null, settings -> {
+            try {
+                linkRequest("POST", "/api/alerts/settings", AlertsFlow.wanted(settings, device, true),
+                        data -> AlertJob.keep(this, data.optString("key")), message -> { });
+            } catch (org.json.JSONException ignored) { }
+        }, message -> { });
+    }
+    /** While the app is on screen: the badge, or the open inbox, every 30 seconds. */
+    private final Runnable alertTick = new Runnable() {
+        @Override public void run() {
+            if (foreground && !locked) { if (flow instanceof AlertsFlow f) f.refresh(); else askAlerts(); }
+            root.postDelayed(this, ALERTS_EVERY);
+        }
+    };
+    void startAlerts(boolean settings, String open) {
+        if (busy || locked || !canAlerts()) return;
+        leaveWeb(); showNav(false); flow = new AlertsFlow(this, settings, open); flow.show();
+    }
+    /** Android 13 and later ask before the first notification; a no leaves the inbox working. */
+    void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+    }
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == ASK_NOTIFICATIONS && flow instanceof AlertsFlow && !locked) redraw(flow::show);
+    }
+    /** "Open slip" on an alert: the Slips tab, straight on that slip. */
+    void openSlip(String store, String slip, JSONObject alert) {
+        if (busy || locked || !hasTab(TAB_SLIPS)) return;
+        flow = null; showTab(TAB_SLIPS);
+        if (storesScreen != null) storesScreen.openSlip(store, slip, alert);
     }
     /** Overrides the next Back press for the current screen (cleared by setBar). */
     void onBack(Runnable action) { backAction = action; }
@@ -290,6 +379,8 @@ public final class MainActivity extends Activity {
         flow = null; if (changed && peopleScreen != null) peopleScreen.invalidate(); showTab(TAB_PEOPLE);
     }
     void leaveFlow(int which) { flow = null; showTab(which); }
+    /** Back to the tab the screen was opened from. */
+    void leaveFlow() { leaveFlow(tab); }
     void startPasswordChange(boolean forced) {
         if (busy || locked || !peopleSession) return;
         leaveWeb(); showNav(false); flow = new PasswordFlow(this, forced); flow.show();
@@ -720,8 +811,14 @@ public final class MainActivity extends Activity {
     private void drawToday() {
         LinearLayout page = page(); page.setPadding(dp(20), dp(24), dp(20), dp(28));
         ImageView logo = new ImageView(this); logo.setImageResource(Ui.logo()); logo.setAdjustViewBounds(true);
-        logo.setContentDescription("Koenekt"); page.addView(logo, new LinearLayout.LayoutParams(dp(104), -2));
-        Ui.gap(page, 24);
+        logo.setContentDescription("Koenekt");
+        if (canAlerts()) {   // Today has no title bar: its bell sits across from the logo
+            LinearLayout head = Ui.row(this); head.addView(logo, new LinearLayout.LayoutParams(dp(104), -2));
+            head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1)); head.addView(bell());
+            LinearLayout.LayoutParams across = Ui.fill(this, -1); across.rightMargin = -dp(12);   // the icon, not its 48dp target, lines up with the cards
+            page.setPadding(dp(20), dp(12), dp(20), dp(28)); page.setClipToPadding(false);   // or the count badge is cut off
+            page.addView(head, across); Ui.gap(page, 12);
+        } else { page.addView(logo, new LinearLayout.LayoutParams(dp(104), -2)); Ui.gap(page, 24); }
         page.addView(Ui.label(this, new java.text.SimpleDateFormat("EEEE d MMMM", Locale.ENGLISH).format(new java.util.Date())));
         Ui.gap(page, 6);
         page.addView(Ui.title(this, greeting() + (greetName.isEmpty() ? "" : ", " + greetName), 30)); Ui.gap(page, 20);
@@ -895,6 +992,7 @@ public final class MainActivity extends Activity {
             if ("owner".equals(linkRole)) addRow(logins, Ui.listRow(this, null, "Team", "Invite staff, reset codes, remove logins", null, this::startTeam));
             addRow(logins, Ui.listRow(this, null, "Change store password", "For " + linkUser + "; other phones are signed out", null, this::changeStorePassword));
             addRow(logins, Ui.listRow(this, null, "Stores to show", "Choose which of your stores appear", null, () -> { showTab(TAB_STORES); storesScreen.chooseStores(); }));
+            if (canAlerts()) addRow(logins, Ui.listRow(this, null, "Alerts", alertsOn ? "Till events this phone tells you about" : "Off. Choose the till events to hear about", null, () -> startAlerts(true, "")));
             // Only when another login stays signed in; with My stores alone, Sign out below is the same thing.
             if (peopleSession || operator)
                 addRow(logins, Ui.listRow(this, null, "Sign out of My stores only", linkUser + " \u00b7 People stays signed in", null, this::disconnectStores));
@@ -1124,6 +1222,9 @@ public final class MainActivity extends Activity {
     private void setLink(String[] store, String username) {
         linkToken = store == null ? "" : store[0]; linkRole = store == null ? "" : store[1];
         linkUser = store == null ? "" : username; storesScreen = null;
+        alertsUnread = 0; alertsOn = false; alertsAsked = 0; AlertJob.token = "";   // another login, or none: its alerts are asked afresh
+        AlertJob.forget(this); keyAsked = false;                                    // the key belonged to the session that just ended
+        if (store == null) AlertJob.schedule(this, false);
     }
 
     /** Account: add a store login to a People or management sign-in. */
@@ -1284,13 +1385,17 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private JSONObject linkApi(String url, String method, JSONObject payload, String token) throws Exception {
+    static JSONObject linkApi(String url, String method, JSONObject payload, String token) throws Exception {
+        return linkCall(url, method, payload, token.isEmpty() ? "" : "Bearer " + token);
+    }
+    /** authorization: the whole header value ("Bearer <session>", or "AlertsKey <key>" for the background alert check). */
+    static JSONObject linkCall(String url, String method, JSONObject payload, String authorization) throws Exception {
         if (!AppPolicy.linkAllowed(url)) throw new Exception("Untrusted service address.");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         // A live answer waits up to 20 s on the relay while the shop PC reads its tills.
         c.setConnectTimeout(15000); c.setReadTimeout(35000); c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("User-Agent", "KoenektAndroid/" + BuildConfig.VERSION_NAME);
-        if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
+        if (!authorization.isEmpty()) c.setRequestProperty("Authorization", authorization);
         try {
             c.setRequestMethod(method);
             if (payload != null) {
@@ -1362,7 +1467,7 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().removeAllCookies(ignored -> loginScreen(""));
     }
 
-    private static final class SessionRejected extends Exception {
+    static final class SessionRejected extends Exception {
         final int status;
         SessionRejected(int status, String message) { super(message); this.status = status; }
     }
@@ -1531,6 +1636,12 @@ public final class MainActivity extends Activity {
         if (intent.getData() != null) handleSetupLink(intent.getData());
     }
     private void handleSetupLink(Uri link) {
+        String alert = AppPolicy.alertLink(link.toString());
+        if (alert != null) {   // a till-alert notification was tapped
+            if (locked) { leaveWeb(); flow = new AlertsFlow(this, false, alert); requestUnlock(); }   // shown after unlocking
+            else startAlerts(false, alert);
+            return;
+        }
         if (AppPolicy.isJoinLink(link.toString())) { handleJoinLink(link); return; }
         final String target;
         try { target = AppPolicy.setupWorkspace(link.toString()); }
@@ -1600,7 +1711,7 @@ public final class MainActivity extends Activity {
             return "Could not securely reach Koenekt. Check your connection or contact your administrator.";
         return e.getMessage() == null ? "Could not complete the request." : e.getMessage();
     }
-    private byte[] readLimited(InputStream in, int maximum) throws Exception {
+    private static byte[] readLimited(InputStream in, int maximum) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buffer = new byte[16384]; int n;
         while ((n = in.read(buffer)) != -1) {
             if (out.size() + n > maximum) throw new Exception("The export is too large. Select a smaller report range.");
@@ -1755,7 +1866,8 @@ public final class MainActivity extends Activity {
     }
     /** After unlocking: an add or edit flow keeps its answers; tabs reload their data. */
     private void resumeScreen() {
-        if (flow != null && (peopleSession || flow instanceof JoinFlow || (flow instanceof TeamFlow && !linkToken.isEmpty()))) {
+        if (flow instanceof AlertsFlow && !canAlerts()) flow = null;
+        if (flow != null && (peopleSession || flow instanceof JoinFlow || ((flow instanceof TeamFlow || flow instanceof AlertsFlow) && !linkToken.isEmpty()))) {
             showNav(false); flow.show();
         }
         else showTab(tab);
@@ -1766,16 +1878,22 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
     @Override protected void onResume() {
         super.onResume(); foreground = true; externalTask = false;
+        AlertJob.onScreen = true; AlertJob.token = ""; keyAsked = false;   // on screen the app looks itself (alertTick); the background check stands down
+        if (root != null) { root.removeCallbacks(alertTick); root.postDelayed(alertTick, ALERTS_EVERY); }
         if (pendingAuthAttempt != 0) { int attempt = pendingAuthAttempt; pendingAuthAttempt = 0; authenticated(attempt); }
         else if (locked && root != null) root.post(this::requestUnlock);
         else if (web != null && inWeb) web.onResume();
     }
     @Override protected void onStop() {
         super.onStop(); foreground = false;
+        if (root != null) root.removeCallbacks(alertTick);
         if (authInProgress || root == null) return;
         // The phone's PIN screen for a setting covers the app; the result decides (see confirmed).
         if (afterConfirm != null) { leftDuringConfirm = true; return; }
         lockInBackground();
+        // without an alerts key (an older relay) the 15-minute check uses the session held in memory, while Android keeps the app there
+        AlertJob.onScreen = false;
+        AlertJob.token = alertsOn && !AlertJob.hasKey(this) && kept != null ? kept.optString("link") : "";
     }
     /**
      * The sessions in use when the app went to the background, in memory only (never saved): coming back while the

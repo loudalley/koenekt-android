@@ -112,6 +112,37 @@ public class PolicyChecks {
         check(!AppPolicy.loadNow(false, false, true), "a failed load is not asked again by itself");
         check(!AppPolicy.loadNow(false, true, false), "one load at a time");
         check(!AppPolicy.loadNow(true, false, false), "a loaded list is not asked again");
+        // Till alerts (22 Dec 2026)
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 20);
+        check(AppPolicy.alertDay("2026-12-20T14:05:31", day).equals("Today"), "alert of today");
+        check(AppPolicy.alertDay("2026-12-19T23:59:00", day).equals("Yesterday"), "alert of yesterday");
+        check(AppPolicy.alertDay("2026-12-18T08:00:00", day).equals("Fri 18 Dec"), "older alert names its day");
+        check(AppPolicy.alertDay("2025-12-31T08:00:00", day).equals("Wed 31 Dec 2025"), "another year is named");
+        check(AppPolicy.alertDay("soon", day).isEmpty(), "an unreadable time is no day");
+        check(AppPolicy.alertLine("TILL 02", "EMELDA", "2026-12-20T14:05:31").equals("TILL 02 \u00b7 EMELDA \u00b7 14:05"), "alert line");
+        check(AppPolicy.alertLine(null, "", "2026-12-20T14:05:31").equals("14:05"), "alert line without till or cashier");
+        check(AppPolicy.badge(0).isEmpty() && AppPolicy.badge(3).equals("3") && AppPolicy.badge(100).equals("99+"), "bell badge");
+        check(AppPolicy.bellLabel(3).equals("Alerts, 3 unread") && AppPolicy.bellLabel(0).equals("Alerts, none unread"), "bell says a sentence");
+        check(AppPolicy.deviceOk("0123456789abcdef") && !AppPolicy.deviceOk("short") && !AppPolicy.deviceOk("0123456789abcde/") && !AppPolicy.deviceOk(null), "device id");
+        check("3f9c0b1e2a7d4c55".equals(AppPolicy.alertLink("koenekt://alerts/3f9c0b1e2a7d4c55")), "notification opens its alert");
+        check("".equals(AppPolicy.alertLink("koenekt://alerts")) && "".equals(AppPolicy.alertLink("koenekt://alerts/")), "summary opens the inbox");
+        for (String bad : new String[]{"koenekt://alerts/a/b", "koenekt://alerts/x?y=1", "koenekt://join/3f9c0b1e2a7d4c55", "https://alerts/3f9c0b1e2a7d4c55",
+                "koenekt://alerts/../3f9c0b1e", "koenekt://alerts/short", "not a link"})
+            check(AppPolicy.alertLink(bad) == null, "alert link refused: " + bad);
+        check(AppPolicy.versionAtLeast("1.9.121", "1.9.121") && AppPolicy.versionAtLeast("1.10.0", "1.9.121") && AppPolicy.versionAtLeast("2", "1.9.121"), "Reporter new enough");
+        check(!AppPolicy.versionAtLeast("1.9.113", "1.9.121") && !AppPolicy.versionAtLeast("", "1.9.121") && !AppPolicy.versionAtLeast("beta", "1.9.121"), "Reporter too old or unknown");
+        check(AppPolicy.notShown(java.util.Arrays.asList("c", "b", "a"), "a,x").equals(java.util.Arrays.asList("b", "c")), "only new alerts notify, oldest first");
+        check(AppPolicy.remember("a,b", java.util.Arrays.asList("c", "d"), 3).equals("b,c,d") && AppPolicy.remember("", java.util.Arrays.asList("a"), 200).equals("a"), "shown ids are capped");
+        String relay = "http://10.0.2.2:18198/api/", dev = "device=0123456789abcdef0123456789abcdef";   // the development relay is still set
+        for (String ok : new String[]{"alerts?" + dev + "&limit=0", "alerts?" + dev + "&limit=50&before=3f9c0b1e2a7d4c55", "alerts/settings?" + dev,
+                "alerts/read", "alerts/settings", "team/alerts"})
+            check(AppPolicy.linkAllowed(relay + ok), "relay alerts call " + ok);
+        for (String bad : new String[]{"alerts?device=short&limit=0", "alerts?" + dev, "alerts?" + dev + "&limit=50&x=1", "alerts/read?" + dev,
+                "alerts/settings?" + dev + "&limit=1", "team/alerts?" + dev, "alerts/other"})
+            check(!AppPolicy.linkAllowed(relay + bad), "relay call refused: " + bad);
+        check(AppPolicy.alertsKeyOk("ak_0123456789abcdefABCDEF-_"), "an alerts key as the relay gives it");
+        check(!AppPolicy.alertsKeyOk("ak_short") && !AppPolicy.alertsKeyOk("0123456789abcdef0123") && !AppPolicy.alertsKeyOk("")
+                && !AppPolicy.alertsKeyOk(null) && !AppPolicy.alertsKeyOk("ak_0123456789abcdef 0123"), "what is not an alerts key is not kept");
         System.out.println("Policy checks passed: " + checks);
     }
 }

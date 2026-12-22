@@ -1,5 +1,75 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
+Last updated: **22 December 2026, Claude (Windows PC): TILL ALERTS built on branch `feat/alerts` (main checkout, off
+`main` ab31605). NOT released, version still 1.12.0 (22). Screens are ready for William. A release needs William's own
+word in this chat, the relay with the alerts-only key installed on srv1 first, and a line in the privacy page.**
+HQ job of 22 Dec on William's decisions of 20 Dec (alerts in the app and on the website, not Telegram; per user and per
+phone; every type off until switched on; staff too if the owner allows; a 15-minute background check for now, real
+push later). Briefs: `C:\Projects\koenekt-daily-report-tillworker\docs\ALERTS-DESIGN.md` sections 1-3 and
+`BRIEF-event-list-portal-android.md`. The website half is HQ's, not this repo's.
+- **What is in.** A bell with the unread count on every tab's own page (Today: across from the logo; hidden for a
+  slips-only login). `AlertsFlow`: the inbox (day groups, unread rows bold with an accent bar, "All shops" chip with
+  2+ shops, "Mark all as read", "Show older alerts", a look every 30 s while open), one alert's details with "Open
+  slip", and Alert settings (More > Alerts, or the tune button in the inbox): per shop a switch per type and "Switch
+  all on/off", saved at once. `AlertJob`: this phone's id, the notification and the 15-minute check (JobScheduler).
+  Team: a staff login's menu has "Till alerts: allowed / not allowed" (switch, Shops and Types pickers, `POST
+  /api/team/alerts`). A store's page has a fourth section "Events" (today's `event_list`, filter by kind) for owners
+  and for staff the relay sends the list to. `SlipsScreen.openFrom` opens a slip straight from an alert.
+- **Empty and older-Reporter states.** Nothing switched on: "No alerts switched on" + "Choose alerts". Switched on,
+  nothing yet: "No alerts yet", and how many of the shops do not send till events yet. In settings, a shop whose PC
+  reports a Reporter older than 1.9.121 (`AppPolicy.EVENTS_FROM`, from `version` in `GET /api/stores`) says so in a
+  line under its name. A store without `event_list` says the same in Events. Staff the owner has not allowed see
+  "Till alerts are not switched on for your login..." in settings.
+- **Notifications.** Channel "Till alerts". ONE notification for the phone's unread alerts, shown again when a new
+  one arrives: the alert itself when it is the only one (tap: that alert, after the unlock), else "N unread till
+  alerts" with the newest five (tap: the inbox). One, because Android bundles several from one app and a tap on its
+  bundle opens the app, not the alert (seen on the emulator). It goes away when nothing is unread. Asked for
+  (Android 13+) the first time an alert is switched on; refused or off: a notice in settings with "Open settings",
+  and the inbox still works. No network-state permission: the job has no network condition (that crashed on
+  Android 14+ without `ACCESS_NETWORK_STATE`; a check without a connection just fails quietly).
+- **The alerts-only key (William chose it on 22 Dec, relayed by HQ; contract agreed with the Reporter chat, relay
+  commit 552fada on `feat/till-worker`, NOT on srv1 yet).** Why: the My stores session opens only within 30 s of a
+  phone unlock (AGENTS rule 6), so with the app closed the check had no session. The app sends `"key": true` with
+  `POST /api/alerts/settings` when it has a session, an alert on and no key (once per app open, and with each save);
+  the relay answers `"key": "ak_..."` once. The key can read this phone's alerts (and mark them read; not used) and
+  nothing else, and ends with the sign-in that asked for it. Kept in the app's private prefs, encrypted with a
+  Keystore key that asks for NO unlock (it must work while the phone is locked): this is the one credential not
+  behind the unlock, by William's choice. Sent as `Authorization: AlertsKey <key>` on `GET /api/alerts` only. On 401
+  the app drops it, shows "Open Koenekt to keep getting till alerts" once, and asks for a new one when next opened.
+  Dropped on sign-out and on a new sign-in. **Against a relay without the key (srv1 today) the app falls back** to
+  the session held in memory, so notifications then come only while Android keeps the app in memory.
+- **Different from ALERTS-DESIGN.md, on purpose (house patterns, no androidx):** a dialog instead of a bottom sheet;
+  one "All shops" dropdown chip instead of a chip per shop; "Mark all as read" in the page, not the bar; a Refresh
+  button and the 30 s look instead of pull-to-refresh; a toast instead of a snackbar; Team as a menu item and dialog,
+  not a switch in each row; money as "R 435.00". The doc says a slip id is `till:doc:rcpt`; Reporter's
+  `app/linkslips.py` makes `till:rcpt:doc`, which is what the app reads (and it takes the number from the slip itself
+  once that arrives).
+- **Relay paths used (all in `AppPolicy.linkAllowed`):** `/api/alerts?device=..&limit=..[&before=..]`,
+  `/api/alerts/settings?device=..`, `/api/alerts/read`, `/api/alerts/settings`, `/api/team/alerts`. No server, file
+  format or website change from this repo.
+- **Checks.** `assembleDebug lintDebug` (lint "No issues found"), PolicyChecks 169, StoreChecks 61, ExportChecks 25.
+  On the `koenekt-test` emulator against the Reporter chat's relay code at 552fada with made-up shops and made-up
+  till events: light, dark and a small phone, `dist/screens/alerts-dec22/` (git-ignored; `SHEET-light.png`,
+  `SHEET-dark.png`, `SHEET-light-small.png`, the walk in `steps-alerts.txt`; the small "store-events" shot is from
+  the pass before, same screen code). Seen working: bell and count, both empty states, settings with the
+  older-Reporter line, the key fetched and stored, the inbox, details, "Open slip", mark all read, a notification
+  from the forced job using the key, tapping it through the unlock to the alert or the inbox, the Events section,
+  More > Alerts, the Team dialog and the subtitle "till alerts". The key contract also by HTTP against 552fada:
+  given only on `"key": true`, 401 for another device, for settings and stores, and as Bearer; a new key ends the
+  old one; logout ends it.
+- **Not checked:** a staff login on the phone (allowed and not allowed); the relay on srv1 as it is today from the
+  app (only the HTTP contract says it gives no key); the 401 notification and re-keying after a password change;
+  the 15-minute job on its own schedule and in Doze (only forced runs); a real phone; a real shop's events (none
+  sends yet); TalkBack by ear; paging past 50 alerts.
+- **Before a release:** William's own word in this chat; the relay with the key on srv1 (William installs; until
+  then the fallback); version 1.13.0 (23), `changelogs/23.txt` is written; `docs/privacy.html` needs a line (a
+  random id for this app install and the phone's model go to the relay with the alert choices; notifications) and
+  still holds another session's uncommitted draft; Play data safety may need "Device or other IDs"; website
+  download as always.
+- **The screenshot rig** for this job is in the session scratchpad (a copy of the skill's `demo_relay.py` pointed at
+  the tillworker checkout, with events, `event_list`, one slip and a staff login). The skill itself (HQ's) is
+  unchanged and still uses the relay code of `C:\Projects\koenekt-daily-report`, which has no alerts.
+
 Last updated: **20 December 2026 (night), Claude (Windows PC): 1.12.0 (22) RELEASED at William's own word in this chat
 ("release 1.12.0", "And go play store too") to GitHub `main`, F-Droid and Google Drive, and SENT TO GOOGLE PLAY for
 review. NOT YET: the website download (waits for William, as with 1.11.1).**

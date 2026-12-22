@@ -458,6 +458,7 @@ final class StoresScreen {
         if (dash.scope.isEmpty()) return null;
         List<String> out = new ArrayList<>(); for (Figures f : shown()) out.add(f.id); return out;
     }
+    void openSlip(String storeId, String slipId, JSONObject alert) { slips.openFrom(storeId, slipId, alert); }
     /** For a "Stores to show" row outside this screen (More). */
     void chooseStores() { if (listLoaded) pickStores(); else a.toast("Your stores are still being fetched. Try again in a moment."); }
     String scopeLabel() {

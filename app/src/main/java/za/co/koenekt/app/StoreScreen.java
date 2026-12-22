@@ -21,7 +21,7 @@ import za.co.koenekt.app.StoreMath.Metric;
  * A till that sends its own figures (Reporter 1.9.105 and later) opens as a page of its own: Today and Items for that till.
  */
 final class StoreScreen {
-    private static final String[] SECTIONS = {"Today", "Items", "Tills"};
+    private static final String[] SECTIONS = {"Today", "Items", "Tills", "Events"};
     /** Key, label, and the singular for "1 voided line" on a till. */
     private static final String[][] EVENTS = {{"void_line", "Voided lines", "voided line"},
             {"void_sale", "Voided sales", "voided sale"}, {"price_override", "Price overrides", "price override"},
@@ -32,6 +32,7 @@ final class StoreScreen {
     private final MainActivity a;
     private final String id;
     private int section, itemSort;   // itemSort: 0 sales, 1 quantity, 2 GP
+    private String eventType = "";    // Events: one kind, or "" for all
     private int tillNo = -1;          // the till opened from the Tills tab, or -1 for the whole store
     private JSONObject lastTill;      // that till's last figures, kept for a round in which it was not read
 
@@ -69,18 +70,46 @@ final class StoreScreen {
                 + (s.owner() && r.optBoolean("gp_estimated") ? " · GP estimated from average cost" : ""), 13, Ui.MUTED));
         Ui.gap(page, 14);
 
-        LinearLayout tabs = Ui.row(a); page.addView(tabs); Ui.gap(page, 14);
-        for (int i = 0; i < SECTIONS.length; i++) {
+        // Events: owners, and staff the owner allowed (the relay sends them the list); wraps on a narrow phone
+        boolean events = s.owner() || r.optJSONArray("event_list") != null;
+        if (!events && section == 3) section = 0;
+        android.view.ViewGroup tabs = Ui.chips(a); page.addView(tabs); Ui.gap(page, 14);
+        for (int i = 0; i < SECTIONS.length - (events ? 0 : 1); i++) {
             final int which = i;
             TextView t = Ui.text(a, SECTIONS[i], 12.5f, i == section ? Ui.BRAND : Ui.INK);
             Ui.mono(t, true); t.setGravity(Gravity.CENTER);
             t.setPadding(dp(16), dp(8), dp(16), dp(8)); t.setMinHeight(dp(40));
             t.setBackground(Ui.pressable(i == section ? Ui.outline(Ui.TINT, Ui.TINT_LINE, 1, 2, a) : Ui.outline(Ui.SURFACE, Ui.LINE, 1, 2, a), 2, a));
             t.setOnClickListener(v -> { section = which; render(); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); if (i > 0) p.leftMargin = dp(8);
-            tabs.addView(t, p);
+            tabs.addView(t);
         }
-        if (section == 0) today(page, f, r, false); else if (section == 1) items(page, r); else tills(page, r);
+        if (section == 0) today(page, f, r, false); else if (section == 1) items(page, r); else if (section == 2) tills(page, r); else events(page, r);
+    }
+
+    /** Today's till events of this store, newest first (the live answer's event_list), with a filter by kind. */
+    private void events(LinearLayout page, JSONObject r) {
+        JSONArray list = r.optJSONArray("event_list");
+        if (list == null) {
+            page.addView(s.message("This shop's PC does not list till events yet. It needs Koenekt Reporter " + AppPolicy.EVENTS_FROM
+                    + " or later; Koenekt updates it for you."));
+            return;
+        }
+        List<String> keys = new ArrayList<>(), names = new ArrayList<>(); keys.add(""); names.add("All events");
+        for (String[] t : AppPolicy.ALERT_TYPES) { keys.add(t[0]); names.add(t[1]); }
+        if (!keys.contains(eventType)) eventType = "";
+        android.view.ViewGroup chips = Ui.chips(a); page.addView(chips); Ui.gap(page, 12);
+        s.addChip(chips, names.get(keys.indexOf(eventType)), () -> Ui.choose(a, "Show", names.toArray(new String[0]), keys.indexOf(eventType),
+                w -> { eventType = keys.get(w); a.redraw(this::render); }));
+        LinearLayout card = Ui.column(a); card.setBackground(Ui.outline(Ui.SURFACE, Ui.LINE, 1, 2, a)); card.setClipToOutline(true);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject e = list.optJSONObject(i);
+            if (e == null || (!eventType.isEmpty() && !eventType.equals(e.optString("type")))) continue;
+            if (card.getChildCount() > 0) card.addView(Ui.divider(a, 0));
+            String by = AlertJob.text(e, "manager"), detail = AlertJob.text(e, "detail");
+            card.addView(AlertsFlow.eventRow(a, e, false, by.isEmpty() ? detail : detail.isEmpty() ? "Approved by " + by : detail + " \u00b7 approved by " + by, null));
+        }
+        if (card.getChildCount() == 0) page.addView(s.message(eventType.isEmpty() ? "No till events today." : "None of this kind today."));
+        else page.addView(card);
     }
 
     private LinearLayout card(LinearLayout page, String title) {

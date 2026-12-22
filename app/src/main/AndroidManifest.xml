@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Till alerts: asked the first time an alert is switched on; without it alerts still show in the app. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Sending a till slip: see whether WhatsApp, WhatsApp Business or Telegram is installed (to offer that button
          with the app's own icon) and which app handles email. Nothing else on the phone is looked at. -->
     <queries>
@@ -53,6 +55,10 @@
                 <data android:scheme="koenekt" android:host="join" />
             </intent-filter>
         </activity>
+        <!-- Till alerts: the 15-minute check while the app is not on screen (only the system may start it) -->
+        <service android:name=".AlertJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
         <!-- Report downloads (PDF, Excel, CSV) handed to the share sheet; read grants only -->
         <provider android:name=".ExportProvider"
             android:authorities="${applicationId}.exports"
