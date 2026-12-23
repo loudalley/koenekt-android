@@ -1,6 +1,36 @@
 # Koenekt Android — shared handoff for Codex, Cursor and Claude
 
-Last updated: **22 December 2026, Claude (Windows PC): TILL ALERTS built on branch `feat/alerts` (main checkout, off
+Last updated: **23 December 2026, Claude (Windows PC): 1.13.0 (23) RELEASED at William's own word in this chat
+("release 1.13.0") to GitHub `main`, F-Droid and Google Drive, and SENT TO GOOGLE PLAY for review. NOT YET: the
+website download (waits for William).**
+- **What it is:** till alerts (bell, inbox, Alert settings with the "All shops" block, notifications, Team, a store's
+  Events list) and the Slips till choice, all as described below. Branch `feat/alerts` is `main` now (fast-forward).
+- **Where it went:** GitHub `main` = 3f82f3d. F-Droid `tools/fdroid_repo.py publish --push` (koenekt-fdroid 43e7f37;
+  the live index shows 1.13.0 (23), hash aef03186...). Drive `My Drive/Koenekt Android/Koenekt-1.13.0.apk` (same hash).
+  Google Play: account william@koenekt.co.za, developer KoenektApps, production release "23 (1.13.0)", full rollout,
+  en-US notes from changelog 23, one warning only (no deobfuscation file, as always); "Send changes for review"
+  pressed, Publishing overview shows "Changes in review". Managed publishing is off, so it goes live by itself once
+  Google approves. Play showed 1.12.0 (22) live, published 20 Dec.
+- **Hashes:** `dist/1.13.0/Koenekt-1.13.0.apk` aef031869044a879e6ab29d0bfe1d0b2b5dbfd25cbdb247306583ade59d99b49,
+  `Koenekt-1.13.0.aab` eabd9fd6697441554860ce67a9f9752f2bd88bd07fbfeaba1f0f6362dc408e35. Upload certificate
+  3E:3A:09... as before.
+- **Checks on the release build:** `clean assembleRelease bundleRelease lintDebug` (lint "No issues found"),
+  PolicyChecks 169, StoreChecks 61, ExportChecks 25; permissions INTERNET, USE_BIOMETRIC, POST_NOTIFICATIONS.
+  The release APK installs (seen as 1.13.0 (23) on a read-only second emulator). **It was NOT opened:** the
+  `koenekt-test` emulator, started by the kTicket chat, did not answer adb, and the other device (`kauthorise-test`,
+  run read-only, stopped again) has a screen lock of its own. Release has `minifyEnabled false`, so it is the same
+  code as the debug build that was walked on 22 Dec.
+- **Privacy page is LIVE** with the till-alerts text (https://loudalley.github.io/koenekt-android/privacy.html,
+  Effective 23 December 2026), WITHOUT the other session's "AI assistants" paragraph, which is still only in the
+  working tree of `docs/privacy.html` (with its own date line). Keep committing that file and this one through an
+  index blob, never `git add`.
+- **William still has to:** check Play Console > Data safety ("Device or other IDs": the app's own random install
+  id goes to the relay with the alert choices); decide on the website download (koenekt.co.za still serves an
+  older APK; `deploy.ps1` in `C:\Projects\koenekt-website`, which holds another session's unpublished pages).
+- **Not checked:** the release build opened or signed in anywhere; the app against srv1 itself; a real phone; the
+  15-minute check on its own schedule; a real shop's events; the Play review outcome.
+
+The work itself, as written before the release: **22 December 2026, Claude (Windows PC): TILL ALERTS built on branch `feat/alerts` (main checkout, off
 `main` ab31605). NOT released, version still 1.12.0 (22). Screens are ready for William. A release needs William's own
 word in this chat. Later the same day: "All shops" block, Slips till choice, staff check, privacy draft (below).**
 HQ job of 22 Dec on William's decisions of 20 Dec (alerts in the app and on the website, not Telegram; per user and per
@@ -95,7 +125,7 @@ push later). Briefs: `C:\Projects\koenekt-daily-report-tillworker\docs\ALERTS-DE
     `SHEET-slips-till`). In the dark pass the mixed-state tap missed; in the small pass the store Events shot failed
     (the shop was off-screen): both are the walk, the screens are the same code as the light pass.
   - Checks again: lint "No issues found"; PolicyChecks 169, StoreChecks 61, ExportChecks 25.
-- **Before a release:** William's own word in this chat; version 1.13.0 (23), `changelogs/23.txt` is written; `docs/privacy.html` needs a line (a
+- **Before a release (done 23 Dec, see the top):** William's own word in this chat; version 1.13.0 (23), `changelogs/23.txt` is written; `docs/privacy.html` needs a line (a
   random id for this app install and the phone's model go to the relay with the alert choices; notifications) and
   still holds another session's uncommitted draft; Play data safety may need "Device or other IDs"; website
   download as always.
