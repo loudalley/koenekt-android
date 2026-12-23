@@ -120,7 +120,7 @@ send information to Koenekt services.
 | Licensing/device information | Licence/customer data and existing enrolled-PC update status in the management interface |
 | Security/diagnostics | Existing services process network/session/login/audit information; review their logs and retention |
 | App SDKs | No app-provided advertising or analytics SDK; system WebView is used |
-| Till alerts (from the release after 1.12.0) | A random id the app makes for its own install (not a hardware or advertising id) and the phone's model name go to the Link service with the user's alert choices and read marks; the shop PC's till events (voids, discounts, price changes, no-sales, holds, manager approvals with cashier and manager names) are kept there 14 days. Check whether Play's "Device or other IDs" must be declared for the install id. |
+| Till alerts (from 1.13.0) | A random id the app makes for its own install (not a hardware or advertising id) and the phone's model name go to the Link service with the user's alert choices and read marks; the shop PC's till events (voids, discounts, price changes, no-sales, holds, manager approvals with cashier and manager names) are kept there 14 days. Check whether Play's "Device or other IDs" must be declared for the install id. |
 | Permissions | Internet, USE_BIOMETRIC for the system unlock prompt and, from the till-alerts release, POST_NOTIFICATIONS (asked when the first alert is switched on); no phone contacts, location, microphone or camera permission. No raw fingerprint data is collected. |
 
 The app uses HTTPS. This does not establish at-rest encryption or determine the
